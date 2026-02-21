@@ -1,0 +1,41 @@
+# 测试环境配置
+spring:
+  datasource:
+    url: jdbc:h2:mem:testdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: 
+  
+  jpa:
+    database-platform: org.hibernate.dialect.H2Dialect
+    hibernate:
+      ddl-auto: create-drop
+    show-sql: false
+  
+  flyway:
+    enabled: false
+
+# LLM 测试配置 (使用 mock 或测试 key)
+llm:
+  base-url: https://api.deepseek.com/v1
+  api-key: ${LLM_API_KEY:test-api-key}
+  model: deepseek-chat
+  max-tokens: 1000
+  temperature: 0.7
+
+# JWT 测试配置
+jwt:
+  secret: test-secret-key-for-unit-testing-must-be-at-least-256-bits-long
+  expiration: 3600000
+
+# Python 服务测试配置
+python:
+  service:
+    url: http://localhost:8000
+
+# 日志配置
+logging:
+  level:
+    com.interview: DEBUG
+    org.springframework.web: INFO
+    org.hibernate.SQL: DEBUG
