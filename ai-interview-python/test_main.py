@@ -121,7 +121,7 @@ class TestSTTEndpoint:
         )
         assert response.status_code == 400
 
-    @patch("main.stt_with_groq")
+    @patch("main.transcribe_with_groq")
     async def test_stt_valid_audio_returns_text(self, mock_stt):
         """有效音频应返回文本"""
         mock_stt.return_value = "识别的文本"
@@ -153,7 +153,7 @@ class TestSTTEndpoint:
 
     def test_stt_response_format(self):
         """STT 响应应包含 text 字段"""
-        with patch("main.stt_with_groq") as mock_stt:
+        with patch("main.transcribe_with_groq", new_callable=AsyncMock) as mock_stt:
             mock_stt.return_value = "测试文本"
             
             audio_data = b"fake audio content" * 100

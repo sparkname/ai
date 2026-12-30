@@ -159,10 +159,7 @@ describe('Login Component', () => {
     wrapper = mount(Login);
 
     // 查找注册链接或按钮
-    const registerElement = wrapper.find('a[href*="register"], .register-link, .register-btn, button:not([type="submit"])');
-    
-    // 组件可能有或没有注册入口，根据实际设计调整
-    expect(wrapper.vm).toBeDefined();
+    expect(wrapper.find('.switch-mode').exists()).toBe(true);
   });
 
   it('should disable submit button while loading', async () => {

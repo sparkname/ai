@@ -1,43 +1,44 @@
-# Docker Compose 配置
-# AI Interview System - 完整部署
-
-version: '3.8'
+# AI Interview System - 单机 Docker Compose 部署
+# 默认只对外暴露前端 80 端口。HTTPS 由主机上的 Caddy/Nginx 终止，见 docs/deploy.md。
 
 services:
-  # 前端服务
   frontend:
-    build: 
+    build:
       context: ./ai-interview-frontend
       dockerfile: Dockerfile
     container_name: ai-interview-frontend
     ports:
-      - "80:80"
+      - "80:8080"
     depends_on:
-      - backend
-      - python-service
+      backend:
+        condition: service_healthy
     networks:
       - interview-network
     restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
 
-  # 后端服务
   backend:
     build:
       context: ./ai-interview-backend
       dockerfile: Dockerfile
     container_name: ai-interview-backend
-    ports:
-      - "8080:8080"
     environment:
-      - SPRING_PROFILES_ACTIVE=prod
-      - LLM_API_KEY=${LLM_API_KEY}
-      - JWT_SECRET=${JWT_SECRET}
-      - DB_HOST=mysql
-      - DB_PORT=3306
-      - DB_NAME=ai_interview
-      - DB_USERNAME=${DB_USERNAME:-root}
-      - DB_PASSWORD=${DB_PASSWORD}
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost}
-      - PYTHON_SERVICE_URL=http://python-service:8000
+      SPRING_PROFILES_ACTIVE: prod
+      LLM_API_KEY: ${LLM_API_KEY}
+      JWT_SECRET: ${JWT_SECRET}
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_NAME: ai_interview
+      DB_USERNAME: ${DB_USERNAME:-interview_user}
+      DB_PASSWORD: ${DB_PASSWORD}
+      DB_USE_SSL: ${DB_USE_SSL:-false}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      PYTHON_SERVICE_URL: http://python-service:8000
     depends_on:
       mysql:
         condition: service_healthy
@@ -50,46 +51,39 @@ services:
       test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
       interval: 30s
       timeout: 10s
-      retries: 3
-      start_period: 60s
+      retries: 5
+      start_period: 90s
 
-  # Python 微服务 (TTS/STT)
   python-service:
     build:
       context: ./ai-interview-python
       dockerfile: Dockerfile
     container_name: ai-interview-python
-    ports:
-      - "8000:8000"
     environment:
-      - SILICONFLOW_API_KEY=${SILICONFLOW_API_KEY}
-      - GROQ_API_KEY=${GROQ_API_KEY}
-      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost,http://localhost:5173}
-      - LOG_LEVEL=INFO
+      SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY}
+      GROQ_API_KEY: ${GROQ_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      LOG_LEVEL: INFO
     networks:
       - interview-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "python", "-c", "import httpx; httpx.get('http://localhost:8000/health', timeout=5)"]
+      test: ["CMD", "python", "-c", "import httpx; r=httpx.get('http://localhost:8000/health/live', timeout=5); r.raise_for_status()"]
       interval: 30s
       timeout: 10s
       retries: 3
       start_period: 30s
 
-  # MySQL 数据库
   mysql:
     image: mysql:8.0
     container_name: ai-interview-mysql
-    ports:
-      - "3306:3306"
     environment:
-      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
-      - MYSQL_DATABASE=ai_interview
-      - MYSQL_USER=${DB_USERNAME:-interview_user}
-      - MYSQL_PASSWORD=${DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ai_interview
+      MYSQL_USER: ${DB_USERNAME:-interview_user}
+      MYSQL_PASSWORD: ${DB_PASSWORD}
     volumes:
       - mysql-data:/var/lib/mysql
-      - ./ai-interview-backend/src/main/resources/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
     networks:
       - interview-network
     restart: unless-stopped
@@ -97,38 +91,17 @@ services:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       interval: 10s
       timeout: 5s
-      retries: 5
-      start_period: 30s
+      retries: 10
+      start_period: 40s
     command:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-authentication-plugin=mysql_native_password
 
-  # Redis 缓存 (可选)
-  redis:
-    image: redis:7-alpine
-    container_name: ai-interview-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis-data:/data
-    networks:
-      - interview-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 3
-
-# 数据卷
 volumes:
   mysql-data:
     name: ai-interview-mysql-data
-  redis-data:
-    name: ai-interview-redis-data
 
-# 网络
 networks:
   interview-network:
     name: ai-interview-network

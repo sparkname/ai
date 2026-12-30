@@ -7,11 +7,10 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main]
 
 env:
   JAVA_VERSION: '17'
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
   PYTHON_VERSION: '3.11'
 
 jobs:
@@ -172,10 +171,6 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-
-      - name: Build backend JAR
-        working-directory: ./ai-interview-backend
-        run: mvn clean package -DskipTests
 
       - name: Build Backend Docker Image
         uses: docker/build-push-action@v5

@@ -28,7 +28,8 @@ import ErrorBoundary from '../common/ErrorBoundary.vue'
 const store = useInterviewStore()
 
 // ============== WebSocket ==============
-const wsUrl = 'ws://localhost:8080/ws/interview'
+const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+const wsUrl = `${wsProtocol}//${window.location.host}/ws/interview`
 
 const { 
   isConnected, 
@@ -345,6 +346,7 @@ onUnmounted(() => {
 <style scoped>
 .interview-room {
   min-height: 100vh;
+  width: 100%;
   display: flex;
   flex-direction: column;
 }

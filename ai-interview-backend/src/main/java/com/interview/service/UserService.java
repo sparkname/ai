@@ -56,8 +56,11 @@ public class UserService implements UserDetailsService {
             throw new RuntimeException("用户名已存在");
         }
 
+        // 空邮箱必须存成 NULL。MySQL UNIQUE 把多个空字符串视为冲突。
+        String normalizedEmail = (email == null || email.isBlank()) ? null : email.trim();
+
         // 检查邮箱是否已存在（如果提供了邮箱）
-        if (email != null && !email.isEmpty() && userRepository.existsByEmail(email)) {
+        if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
             throw new RuntimeException("邮箱已被注册");
         }
 
@@ -65,7 +68,7 @@ public class UserService implements UserDetailsService {
         User user = User.builder()
                 .username(username)
                 .password(passwordEncoder.encode(password))
-                .email(email)
+                .email(normalizedEmail)
                 .nickname(username) // 默认昵称为用户名
                 .build();
 

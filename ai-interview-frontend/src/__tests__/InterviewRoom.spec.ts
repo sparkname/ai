@@ -16,7 +16,10 @@ class MockWebSocket {
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
 
-  constructor(public url: string) {
+  url: string;
+
+  constructor(url: string) {
+    this.url = url;
     setTimeout(() => {
       this.readyState = MockWebSocket.OPEN;
       if (this.onopen) {
@@ -25,7 +28,7 @@ class MockWebSocket {
     }, 10);
   }
 
-  send(data: string) {
+  send(_data: string) {
     // Mock send
   }
 
@@ -39,15 +42,20 @@ class MockWebSocket {
 
 // Mock MediaRecorder
 class MockMediaRecorder {
-  static isTypeSupported = vi.fn(() => true);
-  
+  static isTypeSupported = vi.fn((_type?: string) => true);
+
   state: 'inactive' | 'recording' | 'paused' = 'inactive';
   ondataavailable: ((event: BlobEvent) => void) | null = null;
   onstop: (() => void) | null = null;
   onstart: (() => void) | null = null;
   onerror: ((event: Event) => void) | null = null;
+  stream: MediaStream;
+  options?: MediaRecorderOptions;
 
-  constructor(public stream: MediaStream, public options?: MediaRecorderOptions) {}
+  constructor(stream: MediaStream, options?: MediaRecorderOptions) {
+    this.stream = stream;
+    this.options = options;
+  }
 
   start() {
     this.state = 'recording';
@@ -208,11 +216,7 @@ describe('InterviewRoom', () => {
       },
     });
 
-    // 查找消息列表区域
-    const messageArea = wrapper.find('.messages, .message-list, .chat-container');
-    
-    // 组件应该有消息显示区域
-    expect(wrapper.vm).toBeDefined();
+    expect(wrapper.find('.config-panel, .interview-room').exists()).toBe(true);
   });
 
   it('should have interview config options', () => {

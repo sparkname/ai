@@ -109,7 +109,9 @@ export function useAudioCompressor(options: AudioCompressionOptions = {}) {
         const srcIndexCeil = Math.min(srcIndexFloor + 1, audioBuffer.length - 1);
         const fraction = srcIndex - srcIndexFloor;
         
-        outputData[i] = inputData[srcIndexFloor] * (1 - fraction) + inputData[srcIndexCeil] * fraction;
+        const start = inputData[srcIndexFloor] ?? 0;
+        const end = inputData[srcIndexCeil] ?? start;
+        outputData[i] = start * (1 - fraction) + end * fraction;
       }
     }
 
@@ -164,7 +166,7 @@ export function useAudioCompressor(options: AudioCompressionOptions = {}) {
     
     for (let i = 0; i < length; i++) {
       for (let channel = 0; channel < numChannels; channel++) {
-        result[i * numChannels + channel] = audioBuffer.getChannelData(channel)[i];
+        result[i * numChannels + channel] = audioBuffer.getChannelData(channel)[i] ?? 0;
       }
     }
     
@@ -185,7 +187,7 @@ export function useAudioCompressor(options: AudioCompressionOptions = {}) {
    */
   function floatTo16BitPCM(view: DataView, offset: number, samples: Float32Array) {
     for (let i = 0; i < samples.length; i++, offset += 2) {
-      const s = Math.max(-1, Math.min(1, samples[i]));
+      const s = Math.max(-1, Math.min(1, samples[i] ?? 0));
       view.setInt16(offset, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
     }
   }
