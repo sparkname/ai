@@ -83,9 +83,15 @@ public class AuthController {
     }
 
     private String clientIp(HttpServletRequest request) {
+        // 只信任反向代理写入的地址。X-Forwarded-For 最左端可以由客户端伪造。
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
+        }
         String forwarded = request.getHeader("X-Forwarded-For");
         if (forwarded != null && !forwarded.isBlank()) {
-            return forwarded.split(",")[0].trim();
+            String[] hops = forwarded.split(",");
+            return hops[hops.length - 1].trim();
         }
         return request.getRemoteAddr();
     }

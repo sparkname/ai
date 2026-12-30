@@ -9,6 +9,7 @@ import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * 单机内存限流。适合当前 Compose 单实例部署。
@@ -16,11 +17,17 @@ import java.util.concurrent.ConcurrentHashMap;
 @Service
 public class RateLimitService {
 
+    private static final long STALE_AFTER_MS = Duration.ofHours(1).toMillis();
+
     private final Map<String, Deque<Long>> hits = new ConcurrentHashMap<>();
+    private final AtomicInteger checks = new AtomicInteger();
 
     public void check(String key, int limit, Duration window, String message) {
         long now = System.currentTimeMillis();
         long cutoff = now - window.toMillis();
+        if (checks.incrementAndGet() % 64 == 0 || hits.size() > 5_000) {
+            evictStale(now);
+        }
         Deque<Long> queue = hits.computeIfAbsent(key, ignored -> new ArrayDeque<>());
         synchronized (queue) {
             while (!queue.isEmpty() && queue.peekFirst() < cutoff) {
@@ -31,5 +38,16 @@ public class RateLimitService {
             }
             queue.addLast(now);
         }
+    }
+
+    private void evictStale(long now) {
+        long staleBefore = now - STALE_AFTER_MS;
+        hits.entrySet().removeIf(entry -> {
+            Deque<Long> queue = entry.getValue();
+            synchronized (queue) {
+                Long last = queue.peekLast();
+                return last == null || last < staleBefore;
+            }
+        });
     }
 }

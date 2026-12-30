@@ -66,6 +66,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
 
     // 会话存储: sessionId -> InterviewSession
     private final Map<String, InterviewSession> sessions = new ConcurrentHashMap<>();
+    private final Map<Long, Object> userStartLocks = new ConcurrentHashMap<>();
 
     public InterviewWebSocketHandler(AIService aiService,
             LLMService llmService,
@@ -205,6 +206,15 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             return;
         }
 
+        if (!interviewSession.isAuthenticated() || interviewSession.getRecordId() == null) {
+            if (!(guestModeEnabled && !interviewSession.isAuthenticated())) {
+                sendMessage(session, Map.of(
+                        "type", "error",
+                        "message", "请先开始面试"));
+                return;
+            }
+        }
+
         ByteBuffer audioData = message.getPayload();
         log.info("📥 收到音频数据: {} bytes", audioData.remaining());
 
@@ -276,13 +286,45 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
         String position = json.has("position") ? json.get("position").asText() : "软件工程师";
         String difficulty = json.has("difficulty") ? json.get("difficulty").asText() : "MEDIUM";
 
-        // 保存面试配置
+        if (interviewSession.getUserId() != null) {
+            Object lock = userStartLocks.computeIfAbsent(interviewSession.getUserId(), ignored -> new Object());
+            synchronized (lock) {
+                try {
+                    rateLimitService.check("interview-start:" + interviewSession.getUserId(), 10, Duration.ofHours(1),
+                            "开始面试过于频繁，请稍后再试");
+                    LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
+                    long todayCount = interviewRecordRepository.countByUserIdAndCreatedAtGreaterThanEqual(
+                            interviewSession.getUserId(), startOfDay);
+                    if (todayCount >= dailyInterviewLimit) {
+                        throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                                "今日面试次数已达上限，请明天再试");
+                    }
+                    if (interviewSession.isAuthenticated()) {
+                        User user = userRepository.findById(interviewSession.getUserId()).orElse(null);
+                        if (user == null) {
+                            throw new ApiException(org.springframework.http.HttpStatus.UNAUTHORIZED, "请先登录");
+                        }
+                        InterviewRecord record = interviewService.createRecord(user, topic, company, position, difficulty);
+                        interviewSession.setRecordId(record.getId());
+                        log.info("📝 面试记录已创建: recordId={}", record.getId());
+                    }
+                } catch (ApiException e) {
+                    sendMessage(session, Map.of("type", "error", "message", e.getMessage()));
+                    return;
+                } catch (Exception e) {
+                    log.error("创建面试记录失败", e);
+                    sendMessage(session, Map.of("type", "error", "message", "无法开始面试，请稍后重试"));
+                    return;
+                }
+            }
+        }
+
+        // 额度检查通过后再改会话，避免被拒绝的开始请求清掉进行中的面试
         interviewSession.setTopic(topic);
         interviewSession.setCompany(company);
         interviewSession.setPosition(position);
         interviewSession.setDifficulty(difficulty);
 
-        // 更新系统提示词
         String prompt = String.format("""
                 你是%s的资深技术面试官。你正在对候选人进行一场关于"%s"的技术面试。
 
@@ -299,38 +341,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
         interviewSession.setSystemPrompt(prompt);
         interviewSession.clearHistory();
 
-        if (interviewSession.getUserId() != null) {
-            try {
-                rateLimitService.check("interview-start:" + interviewSession.getUserId(), 10, Duration.ofHours(1),
-                        "开始面试过于频繁，请稍后再试");
-                LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
-                long todayCount = interviewRecordRepository.countByUserIdAndCreatedAtGreaterThanEqual(
-                        interviewSession.getUserId(), startOfDay);
-                if (todayCount >= dailyInterviewLimit) {
-                    throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
-                            "今日面试次数已达上限，请明天再试");
-                }
-            } catch (ApiException e) {
-                sendMessage(session, Map.of("type", "error", "message", e.getMessage()));
-                return;
-            }
-        }
-
         log.info("🎯 开始面试: {} - {} (用户: {})", company, topic, interviewSession.getUsername());
-
-        // 如果用户已认证，创建数据库记录
-        if (interviewSession.isAuthenticated() && interviewSession.getUserId() != null) {
-            try {
-                User user = userRepository.findById(interviewSession.getUserId()).orElse(null);
-                if (user != null) {
-                    InterviewRecord record = interviewService.createRecord(user, topic, company, position, difficulty);
-                    interviewSession.setRecordId(record.getId());
-                    log.info("📝 面试记录已创建: recordId={}", record.getId());
-                }
-            } catch (Exception e) {
-                log.error("创建面试记录失败", e);
-            }
-        }
 
         // 让 AI 先开口
         try {

@@ -107,8 +107,6 @@ class Settings(BaseSettings):
     def validate_required(self) -> None:
         """验证必要的配置是否已设置"""
         missing = []
-        if not self.groq_api_key:
-            missing.append("GROQ_API_KEY")
         if not self.siliconflow_api_key:
             missing.append("SILICONFLOW_API_KEY")
         if not self.internal_api_token:
