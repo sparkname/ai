@@ -1,4 +1,6 @@
 # Phase 5: Integration Testing and Fixing
+
+> 这是早期手工测试指南，部分步骤已经过时。当前部署和验收请以 [docs/deploy.md](deploy.md) 和最新代码为准。
 ## Manual Testing Guide
 
 ## ✅ Backend Tests (Automated) - PASSED

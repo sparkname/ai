@@ -3,10 +3,16 @@
 
 FROM node:22-alpine AS builder
 
+# 国内构建可传入镜像，例如 https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
+
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+# lockfile 里的下载地址可能指向 npmmirror。按构建参数改写后再安装，镜像源开关才会生效。
+RUN registry="${NPM_REGISTRY%/}" \
+    && sed -i "s#https://registry.npmmirror.com#${registry}#g; s#https://registry.npmjs.org#${registry}#g" package-lock.json \
+    && npm ci --registry="$NPM_REGISTRY"
 
 COPY . .
 RUN npm run build

@@ -94,7 +94,7 @@ logging:
       max-file-size: 100MB
       max-history: 30
 
-# Spring Boot Actuator - 监控端点
+# Spring Boot Actuator - 只公开健康检查。存活检查不访问外部模型接口。
 management:
   endpoints:
     web:
@@ -102,8 +102,15 @@ management:
         include: health
   endpoint:
     health:
-      show-details: when-authorized
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        liveness:
+          include: livenessState
+        readiness:
+          include: readinessState,db
   metrics:
     export:
       prometheus:
-        enabled: true
+        enabled: false

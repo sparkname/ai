@@ -3,6 +3,9 @@
 
 FROM python:3.11-slim
 
+# 国内构建可传入镜像，例如 https://pypi.tuna.tsinghua.edu.cn/simple
+ARG PIP_INDEX_URL=https://pypi.org/simple
+
 # 添加标签
 LABEL maintainer="AI Interview Team"
 LABEL version="1.0.0"
@@ -28,7 +31,7 @@ WORKDIR /app
 COPY requirements.txt .
 
 # 安装 Python 依赖
-RUN pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -i "$PIP_INDEX_URL" -r requirements.txt
 
 # 复制应用代码
 COPY . .
@@ -41,7 +44,7 @@ USER appuser
 
 # 健康检查
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-    CMD python -c "import httpx; httpx.get('http://localhost:8000/health', timeout=5)" || exit 1
+    CMD python -c "import httpx; r=httpx.get('http://127.0.0.1:8000/health/live', timeout=5); r.raise_for_status()"
 
 # 暴露端口
 EXPOSE 8000

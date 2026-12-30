@@ -1,14 +1,16 @@
 # AI Interview System - 单机 Docker Compose 部署
-# 默认只对外暴露前端 80 端口。HTTPS 由主机上的 Caddy/Nginx 终止，见 docs/deploy.md。
+# 前端只发布在主机 127.0.0.1:80。公网 HTTPS 由主机上的 Caddy 终止，见 docs/deploy.md。
 
 services:
   frontend:
     build:
       context: ./ai-interview-frontend
       dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     container_name: ai-interview-frontend
     ports:
-      - "80:8080"
+      - "127.0.0.1:80:8080"
     depends_on:
       backend:
         condition: service_healthy
@@ -26,6 +28,8 @@ services:
     build:
       context: ./ai-interview-backend
       dockerfile: Dockerfile
+      args:
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     container_name: ai-interview-backend
     environment:
       SPRING_PROFILES_ACTIVE: prod
@@ -44,6 +48,7 @@ services:
       PYTHON_SERVICE_URL: http://python-service:8000
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       GUEST_MODE_ENABLED: "false"
+      INTERVIEW_DAILY_LIMIT: ${INTERVIEW_DAILY_LIMIT:-20}
     depends_on:
       mysql:
         condition: service_healthy
@@ -53,7 +58,7 @@ services:
       - interview-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/actuator/health/liveness"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -63,6 +68,8 @@ services:
     build:
       context: ./ai-interview-python
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: ai-interview-python
     environment:
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY}

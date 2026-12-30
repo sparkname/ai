@@ -3,9 +3,25 @@
 
 FROM maven:3.9.9-eclipse-temurin-17 AS builder
 
+# 国内构建可传入 Maven 镜像，例如 https://maven.aliyun.com/repository/public
+ARG MAVEN_MIRROR_URL=
+
 WORKDIR /build
 
 COPY pom.xml .
+RUN if [ -n "$MAVEN_MIRROR_URL" ]; then \
+      mkdir -p /root/.m2 && \
+      printf '%s\n' \
+        '<settings>' \
+        '  <mirrors>' \
+        '    <mirror>' \
+        '      <id>cn-mirror</id>' \
+        '      <mirrorOf>*</mirrorOf>' \
+        "      <url>${MAVEN_MIRROR_URL}</url>" \
+        '    </mirror>' \
+        '  </mirrors>' \
+        '</settings>' > /root/.m2/settings.xml; \
+    fi
 RUN mvn -B -q -DskipTests dependency:go-offline
 
 COPY src ./src
@@ -32,7 +48,7 @@ ENV JAVA_OPTS="-Xmx512m -Xms256m -XX:+UseG1GC -XX:MaxGCPauseMillis=200"
 ENV SPRING_PROFILES_ACTIVE=prod
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=5 \
-    CMD wget --no-verbose --tries=1 --spider http://localhost:8080/actuator/health || exit 1
+    CMD wget --no-verbose --tries=1 --spider http://127.0.0.1:8080/actuator/health/liveness || exit 1
 
 EXPOSE 8080
 

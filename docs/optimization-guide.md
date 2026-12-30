@@ -1,5 +1,7 @@
 # AI 模拟面试系统 - 项目优化与完善指南 📋
 
+> 这是早期优化建议，部分内容已经落地或过时。当前部署请以 [docs/deploy.md](deploy.md) 为准。
+
 > 生成日期: 2026年1月31日  
 > 项目架构: Spring Boot + Vue 3 + Python FastAPI
 

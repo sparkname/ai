@@ -303,15 +303,7 @@ async def tts_with_edge(text: str, voice: str = None) -> bytes:
     return audio_buffer.getvalue()
 
 
-def create_silent_mp3() -> bytes:
-    """创建一个最小的静音 MP3 文件"""
-    return bytes([
-        0xFF, 0xFB, 0x90, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    ] * 20)
-
-
-# ============== STT 服务 (使用 Groq Whisper) ==============
+# ============== STT 服务 ==============
 @app.post("/api/stt", response_model=STTResponse, summary="语音转文本")
 @limiter.limit(settings.stt_rate_limit)
 async def speech_to_text(request: Request, audio: UploadFile = File(...)):
@@ -418,66 +410,54 @@ async def transcribe_with_groq(audio_data: bytes, filename: str) -> str:
             raise Exception(f"Groq API error ({response.status_code}): {error_detail}")
 
 
-# ============== 增强健康检查 ==============
-@app.get("/health", response_model=HealthResponse, summary="健康检查")
-async def health_check():
-    """
-    健康检查端点
-    
-    检查所有依赖服务的状态:
-    - TTS: SiliconFlow API
-    - STT: Groq Whisper API
-    """
+async def dependency_status() -> dict:
+    """检查外部语音服务。只给就绪检查使用，不进入存活检查。"""
     import asyncio
-    logger.debug("Health check requested")
-    
-    # 并行检查所有服务
     tts_status, stt_status = await asyncio.gather(
         check_tts_service(),
         check_stt_service()
     )
-    
-    services = {
+    return {
         "tts": tts_status,
         "stt": stt_status,
     }
-    
-    # 确定整体状态
-    all_healthy = all(s["status"] == "healthy" for s in services.values())
-    any_unhealthy = any(s["status"] == "unhealthy" for s in services.values())
-    
-    if all_healthy:
-        overall_status = "healthy"
-    elif any_unhealthy:
-        overall_status = "unhealthy"
-    else:
-        overall_status = "degraded"
-    
-    logger.info(f"Health check completed: status={overall_status}")
-    
-    return HealthResponse(
-        status=overall_status,
-        timestamp=datetime.now().isoformat(),
-        services=services
-    )
 
 
-# ============== 简单健康检查 (用于负载均衡器) ==============
+# ============== 健康检查 ==============
+@app.get("/health", summary="存活检查")
+async def health_check():
+    """存活检查。只确认进程可响应，不访问外部模型接口。"""
+    return {
+        "status": "alive",
+        "timestamp": datetime.now().isoformat(),
+    }
+
+
 @app.get("/health/live", summary="存活检查")
 async def liveness_check():
-    """简单的存活检查，仅检查服务是否运行"""
-    return {"status": "alive"}
+    """与 /health 相同，供容器和负载均衡探活。"""
+    return await health_check()
 
 
 @app.get("/health/ready", summary="就绪检查")
 async def readiness_check():
-    """就绪检查，验证配置是否完整"""
+    """就绪检查：配置完整，并探测外部语音服务。"""
     try:
         settings.validate_required()
-        return {"status": "ready"}
     except ValueError as e:
         logger.error(f"Readiness check failed: {e}")
         raise HTTPException(status_code=503, detail=str(e))
+
+    services = await dependency_status()
+    ready = all(item.get("status") == "healthy" for item in services.values())
+    payload = {
+        "status": "ready" if ready else "not_ready",
+        "timestamp": datetime.now().isoformat(),
+        "services": services,
+    }
+    if not ready:
+        raise HTTPException(status_code=503, detail=payload)
+    return payload
 
 
 # ============== 获取可用声音列表 ==============
