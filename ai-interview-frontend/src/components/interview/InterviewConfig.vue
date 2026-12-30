@@ -21,12 +21,26 @@ function updateCompany(company: string) {
   emit('update:config', { ...props.config, company });
 }
 
+function updatePosition(position: string) {
+  emit('update:config', { ...props.config, position });
+}
+
+function updateDifficulty(difficulty: InterviewConfig['difficulty']) {
+  emit('update:config', { ...props.config, difficulty });
+}
+
 function handleConnect() {
   emit('connect');
 }
 
 function handleStart() {
   emit('start');
+}
+
+const difficultyLabel: Record<string, string> = {
+  EASY: '简单',
+  MEDIUM: '中等',
+  HARD: '困难',
 }
 </script>
 
@@ -61,6 +75,29 @@ function handleStart() {
         </option>
       </select>
     </div>
+
+    <div class="form-group">
+      <label>目标职位</label>
+      <input
+        :value="config.position || ''"
+        @input="updatePosition(($event.target as HTMLInputElement).value)"
+        class="form-input"
+        placeholder="例如：Java 开发工程师"
+      />
+    </div>
+
+    <div class="form-group">
+      <label>面试难度</label>
+      <select
+        :value="config.difficulty || 'MEDIUM'"
+        @change="updateDifficulty(($event.target as HTMLSelectElement).value as InterviewConfig['difficulty'])"
+        class="form-input"
+      >
+        <option value="EASY">简单</option>
+        <option value="MEDIUM">中等</option>
+        <option value="HARD">困难</option>
+      </select>
+    </div>
     
     <button @click="handleConnect" class="btn btn-primary btn-large">
       <span>🚀</span>
@@ -81,6 +118,14 @@ function handleStart() {
       <div class="info-item">
         <span class="info-label">公司</span>
         <span class="info-value">{{ config.company }}</span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">职位</span>
+        <span class="info-value">{{ config.position || '软件工程师' }}</span>
+      </div>
+      <div class="info-item">
+        <span class="info-label">难度</span>
+        <span class="info-value">{{ difficultyLabel[config.difficulty || 'MEDIUM'] }}</span>
       </div>
     </div>
     

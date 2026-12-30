@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
+import { auth } from '../../auth'
+import { api } from '../../api'
 
 // Props
 const props = defineProps<{
@@ -31,12 +33,8 @@ const evaluation = ref<Evaluation | null>(null)
 const loading = ref(true)
 const error = ref('')
 const pollingCount = ref(0)
-const maxPolling = 10 // 最多轮询 10 次
+const maxPolling = 20
 
-import { auth } from '../../auth'
-
-
-// 获取评估数据
 async function fetchEvaluation() {
   const token = auth.getToken()
   if (!token) {
@@ -45,45 +43,62 @@ async function fetchEvaluation() {
     return
   }
 
+  loading.value = true
+  error.value = ''
+
   try {
-    // Check if the evaluation API handles 404 or if api wrapper throws
-    // The current api implementation throws on !response.ok
-    // We might need to handle 404 gracefully for polling
-    
-    // Let's modify api.ts slightly? No, let's catch the error here.
-    // Wait, the current api.ts checks response.ok. 
-    // If it's 404, it might throw "Failed to fetch evaluation".
-    
-    // I should probably manually fetch here or update api.ts to handle polling.
-    // For simplicity, let's just stick to fetch here but use the auth token
-    
     const response = await fetch(`/api/evaluations/${props.recordId}`, {
       headers: {
         'Authorization': `Bearer ${token}`
       }
     })
 
-    if (response.status === 404) {
+    if (response.status === 202 || response.status === 404) {
       if (pollingCount.value < maxPolling) {
         pollingCount.value++
         setTimeout(fetchEvaluation, 3000)
         return
-      } else {
-        error.value = '评估生成超时，请稍后手动刷新'
-        loading.value = false
-        return
       }
+      error.value = '评估生成超时，请稍后重试'
+      loading.value = false
+      return
+    }
+
+    if (response.status === 409) {
+      const body = await response.json().catch(() => ({}))
+      error.value = body.error || '评估生成失败，请稍后重试'
+      loading.value = false
+      return
     }
 
     if (!response.ok) {
-        // If it's internal server error, maybe retry?
-        throw new Error(`获取评估失败: ${response.status}`)
+      const body = await response.json().catch(() => ({}))
+      throw new Error(body.error || `获取评估失败: ${response.status}`)
     }
 
     evaluation.value = await response.json()
     loading.value = false
   } catch (e: any) {
     error.value = e.message
+    loading.value = false
+  }
+}
+
+async function retryEvaluation() {
+  const token = auth.getToken()
+  if (!token) {
+    error.value = '请先登录'
+    return
+  }
+
+  loading.value = true
+  error.value = ''
+  pollingCount.value = 0
+  try {
+    evaluation.value = await api.generateEvaluation(props.recordId, token) as Evaluation
+    loading.value = false
+  } catch (e: any) {
+    error.value = e.message || '重新生成评估失败'
     loading.value = false
   }
 }
@@ -108,8 +123,9 @@ function getCircleProgress(score: number) {
 
 // 格式化时长
 function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
+  const safeSeconds = Math.max(0, seconds || 0)
+  const mins = Math.floor(safeSeconds / 60)
+  const secs = safeSeconds % 60
   return `${mins}分${secs}秒`
 }
 
@@ -142,7 +158,7 @@ onMounted(() => {
         <span class="error-icon">❌</span>
         <h3>加载失败</h3>
         <p>{{ error }}</p>
-        <button @click="fetchEvaluation" class="btn btn-primary">重试</button>
+        <button @click="retryEvaluation" class="btn btn-primary">重新生成评估</button>
       </div>
 
       <!-- 评估结果 -->

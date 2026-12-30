@@ -23,7 +23,9 @@ export const useInterviewStore = defineStore('interview', {
     messages: [],
     config: { 
       topic: 'Java 后端开发', 
-      company: '阿里巴巴' 
+      company: '阿里巴巴',
+      position: '软件工程师',
+      difficulty: 'MEDIUM'
     },
     evaluation: null,
     isConnected: false,

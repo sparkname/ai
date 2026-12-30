@@ -84,6 +84,7 @@ public class EvaluationService {
             return CompletableFuture.completedFuture(evaluation);
         } catch (Exception e) {
             log.error("异步生成评估失败: recordId={}", recordId, e);
+            markEvaluationFailed(recordId, "评估生成失败，请稍后重试");
             return CompletableFuture.failedFuture(e);
         }
     }
@@ -99,7 +100,7 @@ public class EvaluationService {
         log.info("🎯 开始生成面试评估: recordId={}", recordId);
 
         // 1. 查询面试记录
-        InterviewRecord record = recordRepository.findByIdWithMessages(recordId)
+        InterviewRecord record = recordRepository.findByIdWithMessagesAndEvaluation(recordId)
                 .orElseThrow(() -> new IllegalArgumentException("面试记录不存在: " + recordId));
 
         // 2. 检查是否已有评估
@@ -112,8 +113,15 @@ public class EvaluationService {
         List<InterviewMessage> messages = record.getMessages();
         if (messages == null || messages.size() < 2) {
             log.warn("面试记录 {} 对话轮次过少，无法评估", recordId);
-            throw new IllegalStateException("面试对话轮次过少，至少需要 1 轮完整对话");
+            record.setEvaluationStatus("FAILED");
+            record.setEvaluationError("对话轮次不足，至少完成一轮问答后再结束面试");
+            recordRepository.save(record);
+            throw new IllegalStateException("对话轮次不足，至少完成一轮问答后再结束面试");
         }
+
+        record.setEvaluationStatus("PENDING");
+        record.setEvaluationError(null);
+        recordRepository.save(record);
 
         // 4. 构建对话历史文本
         StringBuilder conversationBuilder = new StringBuilder();
@@ -140,6 +148,13 @@ public class EvaluationService {
 
         // 8. 保存评估
         evaluation = evaluationRepository.save(evaluation);
+        // 必须把评估挂回记录。InterviewRecord.evaluation 配置了 orphanRemoval，
+        // 如果保存记录时关联仍是 null，Hibernate 会把刚写入的评估删掉。
+        record.setEvaluation(evaluation);
+        record.setEvaluationStatus("COMPLETED");
+        record.setEvaluationError(null);
+        recordRepository.save(record);
+        evictEvaluationCache(recordId);
         log.info("✅ 面试评估已生成: evaluationId={}, overallScore={}",
                 evaluation.getId(), evaluation.getOverallScore());
 
@@ -227,10 +242,25 @@ public class EvaluationService {
      * 获取指定面试记录的评估
      * 使用缓存提高查询性能
      */
-    @Cacheable(value = "evaluations", key = "#recordId")
+    @Cacheable(value = "evaluations", key = "#recordId", unless = "#result == null")
     public Optional<InterviewEvaluation> getEvaluation(Long recordId) {
         log.debug("📖 从数据库获取评估: recordId={}", recordId);
         return evaluationRepository.findByRecordId(recordId);
+    }
+
+    @CacheEvict(value = "evaluations", key = "#recordId")
+    public void evictEvaluationCache(Long recordId) {
+        log.debug("清除评估缓存: recordId={}", recordId);
+    }
+
+    @Transactional
+    public void markEvaluationFailed(Long recordId, String reason) {
+        recordRepository.findById(recordId).ifPresent(record -> {
+            record.setEvaluationStatus("FAILED");
+            record.setEvaluationError(reason);
+            recordRepository.save(record);
+        });
+        evictEvaluationCache(recordId);
     }
 
     /**

@@ -1,114 +1,104 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, watch } from 'vue'
+import { api } from '../api'
+import { auth } from '../auth'
 
-// Types
-interface Message {
-  role: 'user' | 'ai' | 'system'
-  text: string
-  time: string
-}
-
-interface InterviewRecord {
-  id: string
-  sessionId: string
+interface HistorySummary {
+  id: number
   topic: string
   company: string
-  messages: Message[]
+  position?: string
   createdAt: string
-  durationSeconds: number
+  status: string
+  durationSeconds?: number
+  overallScore?: number
 }
 
-// Props & Emits
+interface HistoryMessage {
+  id: number
+  role: string
+  content: string
+  createdAt?: string
+}
+
+interface HistoryDetail {
+  id: number
+  topic: string
+  company: string
+  position?: string
+  difficulty?: string
+  status: string
+  durationSeconds?: number
+  createdAt: string
+  evaluationStatus?: string
+  evaluationError?: string
+  messages: HistoryMessage[]
+}
+
 const props = defineProps<{
   visible: boolean
 }>()
 
 const emit = defineEmits<{
   (e: 'close'): void
-  (e: 'replay', record: InterviewRecord): void
+  (e: 'view-evaluation', recordId: number): void
 }>()
 
-// State
-const records = ref<InterviewRecord[]>([])
-const selectedRecord = ref<InterviewRecord | null>(null)
+const records = ref<HistorySummary[]>([])
+const selectedRecord = ref<HistoryDetail | null>(null)
 const viewMode = ref<'list' | 'detail'>('list')
+const loading = ref(false)
+const error = ref('')
 
-// Load history from localStorage
-function loadHistory() {
+async function loadHistory() {
+  const token = auth.getToken()
+  if (!token) {
+    error.value = '请先登录后再查看历史记录'
+    return
+  }
+
+  loading.value = true
+  error.value = ''
   try {
-    const stored = localStorage.getItem('interview_history')
-    if (stored) {
-      records.value = JSON.parse(stored)
-    }
-  } catch (error) {
-    console.error('Failed to load history:', error)
+    records.value = await api.getMyInterviews(token)
+  } catch (err: any) {
+    error.value = err.message || '获取面试记录失败'
+  } finally {
+    loading.value = false
   }
 }
 
-// Save history to localStorage
-export function saveInterviewToHistory(record: Omit<InterviewRecord, 'id' | 'createdAt'>) {
+async function viewDetail(record: HistorySummary) {
+  const token = auth.getToken()
+  if (!token) {
+    error.value = '请先登录后再查看历史记录'
+    return
+  }
+
+  loading.value = true
+  error.value = ''
   try {
-    const stored = localStorage.getItem('interview_history')
-    const history: InterviewRecord[] = stored ? JSON.parse(stored) : []
-    
-    const newRecord: InterviewRecord = {
-      ...record,
-      id: `interview_${Date.now()}`,
-      createdAt: new Date().toISOString()
-    }
-    
-    // Keep only last 10 records
-    history.unshift(newRecord)
-    if (history.length > 10) {
-      history.pop()
-    }
-    
-    localStorage.setItem('interview_history', JSON.stringify(history))
-    return newRecord
-  } catch (error) {
-    console.error('Failed to save history:', error)
-    return null
+    selectedRecord.value = await api.getInterview(record.id, token)
+    viewMode.value = 'detail'
+  } catch (err: any) {
+    error.value = err.message || '获取面试详情失败'
+  } finally {
+    loading.value = false
   }
 }
 
-// Clear all history
-function clearHistory() {
-  if (confirm('确定要清除所有面试历史记录吗？')) {
-    localStorage.removeItem('interview_history')
-    records.value = []
-  }
-}
-
-// Delete single record
-function deleteRecord(id: string) {
-  records.value = records.value.filter(r => r.id !== id)
-  localStorage.setItem('interview_history', JSON.stringify(records.value))
-  if (selectedRecord.value?.id === id) {
-    selectedRecord.value = null
-    viewMode.value = 'list'
-  }
-}
-
-// View record detail
-function viewDetail(record: InterviewRecord) {
-  selectedRecord.value = record
-  viewMode.value = 'detail'
-}
-
-// Back to list
 function backToList() {
   viewMode.value = 'list'
   selectedRecord.value = null
 }
 
-// Format duration
-function formatDuration(seconds: number): string {
-  const mins = Math.floor(seconds / 60)
-  const secs = seconds % 60
+function formatDuration(seconds?: number): string {
+  const value = Math.max(0, seconds || 0)
+  const mins = Math.floor(value / 60)
+  const secs = value % 60
   return `${mins}分${secs}秒`
 }
 
-// Format date
 function formatDate(isoString: string): string {
   const date = new Date(isoString)
   return date.toLocaleDateString('zh-CN', {
@@ -119,25 +109,24 @@ function formatDate(isoString: string): string {
   })
 }
 
-// Computed
-const sortedRecords = computed(() => {
-  return [...records.value].sort((a, b) => 
-    new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  )
-})
+function roleLabel(role: string): string {
+  if (role === 'USER' || role === 'user') return 'user'
+  if (role === 'ASSISTANT' || role === 'ai') return 'ai'
+  return 'system'
+}
 
-onMounted(() => {
-  loadHistory()
+watch(() => props.visible, (visible) => {
+  if (visible) {
+    viewMode.value = 'list'
+    selectedRecord.value = null
+    loadHistory()
+  }
 })
-
-// Expose for parent component
-defineExpose({ loadHistory, saveInterviewToHistory })
 </script>
 
 <template>
   <Transition name="slide">
     <div v-if="visible" class="history-panel glass">
-      <!-- Header -->
       <div class="panel-header">
         <button v-if="viewMode === 'detail'" @click="backToList" class="back-btn">
           ← 返回
@@ -146,18 +135,24 @@ defineExpose({ loadHistory, saveInterviewToHistory })
         <button @click="emit('close')" class="close-btn">×</button>
       </div>
 
-      <!-- List View -->
       <div v-if="viewMode === 'list'" class="panel-content">
-        <div v-if="sortedRecords.length === 0" class="empty-state">
+        <div v-if="loading" class="empty-state">
+          <p>正在加载面试记录...</p>
+        </div>
+        <div v-else-if="error" class="empty-state">
+          <p>{{ error }}</p>
+          <button class="btn btn-primary" @click="loadHistory">重试</button>
+        </div>
+        <div v-else-if="records.length === 0" class="empty-state">
           <span class="empty-icon">📭</span>
           <p>暂无面试记录</p>
-          <p class="empty-hint">完成一次面试后，记录将自动保存在这里</p>
+          <p class="empty-hint">完成一次面试后，记录会保存在服务器，换设备登录后仍可查看</p>
         </div>
 
         <div v-else class="record-list">
-          <div 
-            v-for="record in sortedRecords" 
-            :key="record.id" 
+          <div
+            v-for="record in records"
+            :key="record.id"
             class="record-card"
             @click="viewDetail(record)"
           >
@@ -169,49 +164,46 @@ defineExpose({ loadHistory, saveInterviewToHistory })
               <div class="record-meta">
                 <span class="record-date">{{ formatDate(record.createdAt) }}</span>
                 <span class="record-duration">⏱️ {{ formatDuration(record.durationSeconds) }}</span>
-                <span class="record-count">💬 {{ record.messages.filter(m => m.role !== 'system').length }} 条对话</span>
+                <span v-if="record.overallScore != null" class="record-count">得分 {{ record.overallScore }}</span>
+                <span v-else class="record-count">{{ record.status === 'COMPLETED' ? '已结束' : '进行中' }}</span>
               </div>
             </div>
-            <button 
-              @click.stop="deleteRecord(record.id)" 
-              class="delete-btn"
-              title="删除记录"
-            >
-              🗑️
-            </button>
           </div>
-        </div>
-
-        <div v-if="sortedRecords.length > 0" class="panel-footer">
-          <button @click="clearHistory" class="clear-btn">
-            🧹 清除所有记录
-          </button>
         </div>
       </div>
 
-      <!-- Detail View -->
       <div v-else-if="viewMode === 'detail' && selectedRecord" class="panel-content detail-view">
         <div class="detail-header">
           <h3>{{ selectedRecord.company }} - {{ selectedRecord.topic }}</h3>
           <div class="detail-meta">
             <span>{{ formatDate(selectedRecord.createdAt) }}</span>
             <span>时长: {{ formatDuration(selectedRecord.durationSeconds) }}</span>
+            <span v-if="selectedRecord.position">职位: {{ selectedRecord.position }}</span>
           </div>
+          <p v-if="selectedRecord.evaluationStatus === 'FAILED'" class="eval-error">
+            {{ selectedRecord.evaluationError || '评估生成失败' }}
+          </p>
+          <button
+            v-if="selectedRecord.status === 'COMPLETED'"
+            class="btn btn-primary eval-btn"
+            @click="emit('view-evaluation', selectedRecord.id)"
+          >
+            查看评估
+          </button>
         </div>
 
         <div class="messages-replay">
-          <div 
-            v-for="(msg, idx) in selectedRecord.messages" 
-            :key="idx"
+          <div
+            v-for="msg in selectedRecord.messages"
+            :key="msg.id"
             class="replay-message"
-            :class="msg.role"
+            :class="roleLabel(msg.role)"
           >
             <div class="replay-avatar">
-              {{ msg.role === 'user' ? '👤' : msg.role === 'ai' ? '🤖' : 'ℹ️' }}
+              {{ roleLabel(msg.role) === 'user' ? '👤' : roleLabel(msg.role) === 'ai' ? '🤖' : 'ℹ️' }}
             </div>
             <div class="replay-content">
-              <div class="replay-text">{{ msg.text }}</div>
-              <div class="replay-time">{{ msg.time }}</div>
+              <div class="replay-text">{{ msg.content }}</div>
             </div>
           </div>
         </div>
@@ -275,7 +267,6 @@ defineExpose({ loadHistory, saveInterviewToHistory })
   padding: var(--spacing-md);
 }
 
-/* Empty State */
 .empty-state {
   display: flex;
   flex-direction: column;
@@ -284,6 +275,7 @@ defineExpose({ loadHistory, saveInterviewToHistory })
   height: 100%;
   text-align: center;
   color: var(--color-text-muted);
+  gap: 0.75rem;
 }
 
 .empty-icon {
@@ -296,7 +288,6 @@ defineExpose({ loadHistory, saveInterviewToHistory })
   margin-top: var(--spacing-sm);
 }
 
-/* Record List */
 .record-list {
   display: flex;
   flex-direction: column;
@@ -350,44 +341,6 @@ defineExpose({ loadHistory, saveInterviewToHistory })
   color: var(--color-text-muted);
 }
 
-.delete-btn {
-  background: none;
-  border: none;
-  font-size: 1rem;
-  cursor: pointer;
-  opacity: 0.5;
-  transition: opacity 0.2s;
-  padding: var(--spacing-xs);
-}
-
-.delete-btn:hover {
-  opacity: 1;
-}
-
-/* Footer */
-.panel-footer {
-  padding: var(--spacing-md) 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  margin-top: var(--spacing-md);
-}
-
-.clear-btn {
-  width: 100%;
-  padding: var(--spacing-sm) var(--spacing-md);
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-  border-radius: var(--radius-md);
-  color: #ef4444;
-  cursor: pointer;
-  font-size: 0.875rem;
-  transition: all 0.2s;
-}
-
-.clear-btn:hover {
-  background: rgba(239, 68, 68, 0.2);
-}
-
-/* Detail View */
 .detail-view {
   padding: 0;
 }
@@ -407,9 +360,20 @@ defineExpose({ loadHistory, saveInterviewToHistory })
 
 .detail-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--spacing-md);
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+.eval-error {
+  margin-top: 0.75rem;
+  color: #f87171;
+  font-size: 0.875rem;
+}
+
+.eval-btn {
+  margin-top: 0.75rem;
 }
 
 .messages-replay {
@@ -457,32 +421,11 @@ defineExpose({ loadHistory, saveInterviewToHistory })
   background: linear-gradient(135deg, rgba(99, 102, 241, 0.3), rgba(139, 92, 246, 0.3));
 }
 
-.replay-message.system .replay-content {
-  background: transparent;
-  text-align: center;
-}
-
-.replay-message.system .replay-avatar {
-  display: none;
-}
-
 .replay-text {
   font-size: 0.875rem;
   line-height: 1.5;
 }
 
-.replay-message.system .replay-text {
-  color: var(--color-text-muted);
-  font-size: 0.75rem;
-}
-
-.replay-time {
-  font-size: 0.625rem;
-  color: var(--color-text-muted);
-  margin-top: var(--spacing-xs);
-}
-
-/* Slide Animation */
 .slide-enter-active,
 .slide-leave-active {
   transition: transform 0.3s ease, opacity 0.3s ease;
@@ -492,5 +435,17 @@ defineExpose({ loadHistory, saveInterviewToHistory })
 .slide-leave-to {
   transform: translateX(100%);
   opacity: 0;
+}
+
+.btn {
+  padding: 0.5rem 1rem;
+  border: none;
+  border-radius: 0.5rem;
+  cursor: pointer;
+}
+
+.btn-primary {
+  background: #6366f1;
+  color: white;
 }
 </style>

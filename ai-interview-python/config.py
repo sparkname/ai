@@ -36,9 +36,21 @@ class Settings(BaseSettings):
         default="",
         description="SiliconFlow API Key"
     )
+    siliconflow_base_url: str = Field(
+        default="https://api.siliconflow.cn/v1",
+        description="SiliconFlow API 根地址"
+    )
     groq_api_key: str = Field(
         default="",
         description="Groq API Key"
+    )
+    stt_provider: str = Field(
+        default="siliconflow",
+        description="语音识别供应商：siliconflow 或 groq"
+    )
+    stt_model: str = Field(
+        default="FunAudioLLM/SenseVoiceSmall",
+        description="SiliconFlow 语音识别模型"
     )
     internal_api_token: str = Field(
         default="",
@@ -107,6 +119,8 @@ class Settings(BaseSettings):
     def validate_required(self) -> None:
         """验证必要的配置是否已设置"""
         missing = []
+        if self.stt_provider.lower() == "groq" and not self.groq_api_key:
+            missing.append("GROQ_API_KEY")
         if not self.siliconflow_api_key:
             missing.append("SILICONFLOW_API_KEY")
         if not self.internal_api_token:

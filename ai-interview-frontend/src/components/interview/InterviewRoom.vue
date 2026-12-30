@@ -5,7 +5,7 @@
  * 使用 Pinia 状态管理和组合式函数重构
  * 拆分为更小的子组件，提高可维护性
  */
-import { watch, onUnmounted, nextTick } from 'vue'
+import { watch, onUnmounted, nextTick, ref } from 'vue'
 import { useInterviewStore } from '../../stores/interview'
 import { useWebSocket } from '../../composables/useWebSocket'
 import { useAudioRecorder } from '../../composables/useAudioRecorder'
@@ -21,11 +21,18 @@ import MessageList from './MessageList.vue'
 import RecordButton from './RecordButton.vue'
 import AudioVisualizer from './AudioVisualizer.vue'
 import EvaluationResult from './EvaluationResult.vue'
+import HistoryPanel from '../HistoryPanel.vue'
 import LoadingOverlay from '../common/LoadingOverlay.vue'
 import ErrorBoundary from '../common/ErrorBoundary.vue'
 
 // ============== Store ==============
 const store = useInterviewStore()
+const showHistory = ref(false)
+
+function openHistoryEvaluation(recordId: number) {
+  showHistory.value = false
+  store.showEvaluationModal(recordId)
+}
 
 // ============== WebSocket ==============
 const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
@@ -169,7 +176,9 @@ function startInterview() {
   wsSend({
     type: 'start_interview',
     topic: store.config.topic,
-    company: store.config.company
+    company: store.config.company,
+    position: store.config.position,
+    difficulty: store.config.difficulty
   })
   store.setShowConfig(false)
   store.addMessage('system', `面试开始：${store.config.company} - ${store.config.topic}`)
@@ -277,6 +286,7 @@ onUnmounted(() => {
         :status="store.status"
         :username="auth.state.user?.username"
         @logout="handleLogout"
+        @history="showHistory = true"
       />
 
       <!-- 主内容区 -->
@@ -326,6 +336,12 @@ onUnmounted(() => {
           </div>
         </div>
       </main>
+
+      <HistoryPanel
+        :visible="showHistory"
+        @close="showHistory = false"
+        @view-evaluation="openHistoryEvaluation"
+      />
 
       <!-- 评估结果弹窗 -->
       <EvaluationResult 

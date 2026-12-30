@@ -95,7 +95,7 @@ public interface InterviewRecordRepository extends JpaRepository<InterviewRecord
     /**
      * 使用 EntityGraph 避免 N+1 问题 - 一次性加载消息和评估
      */
-    @EntityGraph(attributePaths = {"messages", "evaluation"})
+    @EntityGraph(attributePaths = {"messages", "evaluation", "user"})
     @Query("SELECT r FROM InterviewRecord r WHERE r.id = :id")
     Optional<InterviewRecord> findByIdWithMessagesAndEvaluation(@Param("id") Long id);
     
