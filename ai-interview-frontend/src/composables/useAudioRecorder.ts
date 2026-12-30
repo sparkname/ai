@@ -126,7 +126,14 @@ export function useAudioRecorder(options: UseAudioRecorderOptions = {}) {
       analyser.value.fftSize = 512;
       source.connect(analyser.value);
 
-      mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm' });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : MediaRecorder.isTypeSupported('audio/mp4')
+          ? 'audio/mp4'
+          : '';
+      mediaRecorder = mimeType
+        ? new MediaRecorder(stream, { mimeType })
+        : new MediaRecorder(stream);
       audioChunks = [];
       
       mediaRecorder.ondataavailable = (event) => {

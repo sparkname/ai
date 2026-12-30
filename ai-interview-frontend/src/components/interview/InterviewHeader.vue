@@ -9,10 +9,15 @@ defineProps<{
 
 const emit = defineEmits<{
   (e: 'logout'): void;
+  (e: 'history'): void;
 }>();
 
 function handleLogout() {
   emit('logout');
+}
+
+function handleHistory() {
+  emit('history');
 }
 </script>
 
@@ -29,6 +34,9 @@ function handleLogout() {
           <span class="user-name">{{ username }}</span>
         </div>
         <StatusIndicator :status="status" />
+        <button @click="handleHistory" class="btn-icon" title="面试历史">
+          📚
+        </button>
         <button @click="handleLogout" class="btn-icon" title="退出登录">
           🚪
         </button>

@@ -80,11 +80,42 @@ export const api = {
         return response.json();
     },
 
+    async getMyInterviews(token: string): Promise<any[]> {
+        const response = await fetch(`${API_BASE_URL}/interviews/my`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error('获取面试记录失败');
+        return response.json();
+    },
+
+    async getInterview(recordId: number, token: string): Promise<any> {
+        const response = await fetch(`${API_BASE_URL}/interviews/${recordId}`, {
+            headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error('获取面试详情失败');
+        return response.json();
+    },
+
     async getEvaluation(recordId: number, token: string): Promise<Evaluation> {
         const response = await fetch(`${API_BASE_URL}/evaluations/${recordId}`, {
             headers: { 'Authorization': `Bearer ${token}` },
         });
         if (!response.ok) throw new Error('Failed to fetch evaluation');
         return response.json();
+    },
+
+    async generateEvaluation(recordId: number, token: string): Promise<{ pending: boolean; evaluation?: Evaluation }> {
+        const response = await fetch(`${API_BASE_URL}/evaluations/generate/${recordId}`, {
+            method: 'POST',
+            headers: { 'Authorization': `Bearer ${token}` },
+        });
+        if (response.status === 202) {
+            return { pending: true };
+        }
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            throw new Error(errorData.error || '重新生成评估失败');
+        }
+        return { pending: false, evaluation: await response.json() };
     }
 };

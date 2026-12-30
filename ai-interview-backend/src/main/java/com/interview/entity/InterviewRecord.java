@@ -63,6 +63,15 @@ public class InterviewRecord {
     @Column(name = "ended_at")
     private LocalDateTime endedAt;
 
+    @Column(name = "evaluation_status", length = 20)
+    private String evaluationStatus;
+
+    @Column(name = "evaluation_error", length = 500)
+    private String evaluationError;
+
+    @Column(name = "evaluation_started_at")
+    private LocalDateTime evaluationStartedAt;
+
     // 面试消息
     @OneToMany(mappedBy = "record", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("messageOrder ASC")
@@ -89,7 +98,8 @@ public class InterviewRecord {
         this.status = InterviewStatus.COMPLETED;
         this.endedAt = LocalDateTime.now();
         if (this.createdAt != null) {
-            this.durationSeconds = (int) java.time.Duration.between(createdAt, endedAt).getSeconds();
+            long seconds = java.time.Duration.between(createdAt, endedAt).getSeconds();
+            this.durationSeconds = (int) Math.max(0, seconds);
         }
     }
 

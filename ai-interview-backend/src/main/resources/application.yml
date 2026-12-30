@@ -57,7 +57,7 @@ interview:
 llm:
   provider: siliconflow
   api-key: ${LLM_API_KEY:}
-  base-url: https://api.siliconflow.cn/v1
+  base-url: ${LLM_BASE_URL:https://api.siliconflow.cn/v1}
   model: deepseek-ai/DeepSeek-V3
   max-tokens: 2048
   temperature: 0.7

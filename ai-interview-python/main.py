@@ -155,7 +155,7 @@ async def check_tts_service() -> dict:
         async with httpx.AsyncClient(timeout=5.0) as client:
             # 测试 SiliconFlow API 连通性
             response = await client.get(
-                "https://api.siliconflow.cn/v1/models",
+                f"{settings.siliconflow_base_url.rstrip('/')}/models",
                 headers={"Authorization": f"Bearer {settings.siliconflow_api_key}"}
             )
             latency_ms = (time.time() - start_time) * 1000
@@ -176,11 +176,16 @@ async def check_stt_service() -> dict:
     try:
         start_time = time.time()
         async with httpx.AsyncClient(timeout=5.0) as client:
-            # 测试 Groq API 连通性
-            response = await client.get(
-                "https://api.groq.com/openai/v1/models",
-                headers={"Authorization": f"Bearer {settings.groq_api_key}"}
-            )
+            if settings.stt_provider.lower() == "groq":
+                response = await client.get(
+                    "https://api.groq.com/openai/v1/models",
+                    headers={"Authorization": f"Bearer {settings.groq_api_key}"}
+                )
+            else:
+                response = await client.get(
+                    f"{settings.siliconflow_base_url.rstrip('/')}/models",
+                    headers={"Authorization": f"Bearer {settings.siliconflow_api_key}"}
+                )
             latency_ms = (time.time() - start_time) * 1000
             
             if response.status_code == 200:
@@ -254,23 +259,15 @@ async def text_to_speech(request: Request, tts_request: TTSRequest):
     except Exception as e:
         logger.warning(f"Edge TTS failed: {e}")
     
-    # 方案3: 返回静音（降级处理）
-    logger.error("All TTS providers failed, returning silent audio")
-    return Response(
-        content=create_silent_mp3(),
-        media_type="audio/mpeg",
-        headers={
-            "Content-Disposition": "inline; filename=speech.mp3",
-            "X-TTS-Status": "fallback-silent"
-        }
-    )
+    logger.error("All TTS providers failed")
+    raise HTTPException(status_code=503, detail="语音合成失败，请稍后重试")
 
 
 async def tts_with_siliconflow(text: str) -> bytes:
     """使用 SiliconFlow FishAudio TTS"""
     async with httpx.AsyncClient(timeout=settings.request_timeout) as client:
         response = await client.post(
-            "https://api.siliconflow.cn/v1/audio/speech",
+            f"{settings.siliconflow_base_url.rstrip('/')}/audio/speech",
             headers={
                 "Authorization": f"Bearer {settings.siliconflow_api_key}",
                 "Content-Type": "application/json"
@@ -341,8 +338,7 @@ async def speech_to_text(request: Request, audio: UploadFile = File(...)):
     logger.info(f"Processing audio: size={len(audio_data)} bytes")
     
     try:
-        # 使用 Groq Whisper API
-        text = await transcribe_with_groq(audio_data, audio.filename or "audio.webm")
+        text = await transcribe_audio(audio_data, audio.filename or "audio.webm")
         duration_ms = int((time.time() - start_time) * 1000)
         
         text_preview = f"'{text[:100]}...'" if len(text) > 100 else f"'{text}'"
@@ -356,7 +352,37 @@ async def speech_to_text(request: Request, audio: UploadFile = File(...)):
         
     except Exception as e:
         logger.error(f"STT failed: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"STT failed: {str(e)}")
+        raise HTTPException(status_code=500, detail="语音识别失败，请稍后重试")
+
+
+async def transcribe_audio(audio_data: bytes, filename: str) -> str:
+    if settings.stt_provider.lower() == "groq":
+        return await transcribe_with_groq(audio_data, filename)
+    return await transcribe_with_siliconflow(audio_data, filename)
+
+
+async def transcribe_with_siliconflow(audio_data: bytes, filename: str) -> str:
+    """使用 SiliconFlow SenseVoice 进行语音识别"""
+    if not any(filename.endswith(ext) for ext in ['.webm', '.mp3', '.wav', '.ogg', '.m4a', '.mp4']):
+        filename = filename + '.webm'
+
+    async with httpx.AsyncClient(timeout=60.0) as client:
+        files = {
+            "file": (filename, audio_data, "audio/webm"),
+        }
+        data = {
+            "model": settings.stt_model,
+        }
+        response = await client.post(
+            f"{settings.siliconflow_base_url.rstrip('/')}/audio/transcriptions",
+            headers={"Authorization": f"Bearer {settings.siliconflow_api_key}"},
+            files=files,
+            data=data
+        )
+        if response.status_code == 200:
+            result = response.json()
+            return result.get("text", "").strip()
+        raise Exception(f"SiliconFlow STT error ({response.status_code})")
 
 
 async def transcribe_with_groq(audio_data: bytes, filename: str) -> str:

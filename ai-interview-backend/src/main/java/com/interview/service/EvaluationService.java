@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -84,6 +85,10 @@ public class EvaluationService {
             return CompletableFuture.completedFuture(evaluation);
         } catch (Exception e) {
             log.error("异步生成评估失败: recordId={}", recordId, e);
+            String reason = e instanceof IllegalStateException && e.getMessage() != null && !e.getMessage().isBlank()
+                    ? e.getMessage()
+                    : "评估生成失败，请稍后重试";
+            markEvaluationFailed(recordId, reason);
             return CompletableFuture.failedFuture(e);
         }
     }
@@ -94,17 +99,21 @@ public class EvaluationService {
      * @param recordId 面试记录 ID
      * @return 生成的评估结果
      */
-    @Transactional
+    @Transactional(noRollbackFor = IllegalStateException.class)
     public InterviewEvaluation generateEvaluation(Long recordId) {
         log.info("🎯 开始生成面试评估: recordId={}", recordId);
 
         // 1. 查询面试记录
-        InterviewRecord record = recordRepository.findByIdWithMessages(recordId)
+        InterviewRecord record = recordRepository.findByIdWithMessagesAndEvaluation(recordId)
                 .orElseThrow(() -> new IllegalArgumentException("面试记录不存在: " + recordId));
 
         // 2. 检查是否已有评估
         if (evaluationRepository.existsByRecordId(recordId)) {
             log.warn("面试记录 {} 已存在评估，跳过", recordId);
+            record.setEvaluationStatus("COMPLETED");
+            record.setEvaluationError(null);
+            record.setEvaluationStartedAt(null);
+            recordRepository.save(record);
             return evaluationRepository.findByRecordId(recordId).orElse(null);
         }
 
@@ -112,8 +121,17 @@ public class EvaluationService {
         List<InterviewMessage> messages = record.getMessages();
         if (messages == null || messages.size() < 2) {
             log.warn("面试记录 {} 对话轮次过少，无法评估", recordId);
-            throw new IllegalStateException("面试对话轮次过少，至少需要 1 轮完整对话");
+            record.setEvaluationStatus("FAILED");
+            record.setEvaluationError("对话轮次不足，至少完成一轮问答后再结束面试");
+            record.setEvaluationStartedAt(null);
+            recordRepository.save(record);
+            throw new IllegalStateException("对话轮次不足，至少完成一轮问答后再结束面试");
         }
+
+        record.setEvaluationStatus("PENDING");
+        record.setEvaluationError(null);
+        record.setEvaluationStartedAt(LocalDateTime.now());
+        recordRepository.save(record);
 
         // 4. 构建对话历史文本
         StringBuilder conversationBuilder = new StringBuilder();
@@ -140,6 +158,14 @@ public class EvaluationService {
 
         // 8. 保存评估
         evaluation = evaluationRepository.save(evaluation);
+        // 必须把评估挂回记录。InterviewRecord.evaluation 配置了 orphanRemoval，
+        // 如果保存记录时关联仍是 null，Hibernate 会把刚写入的评估删掉。
+        record.setEvaluation(evaluation);
+        record.setEvaluationStatus("COMPLETED");
+        record.setEvaluationError(null);
+        record.setEvaluationStartedAt(null);
+        recordRepository.save(record);
+        evictEvaluationCache(recordId);
         log.info("✅ 面试评估已生成: evaluationId={}, overallScore={}",
                 evaluation.getId(), evaluation.getOverallScore());
 
@@ -227,10 +253,57 @@ public class EvaluationService {
      * 获取指定面试记录的评估
      * 使用缓存提高查询性能
      */
-    @Cacheable(value = "evaluations", key = "#recordId")
+    @Cacheable(value = "evaluations", key = "#recordId", unless = "#result == null")
     public Optional<InterviewEvaluation> getEvaluation(Long recordId) {
         log.debug("📖 从数据库获取评估: recordId={}", recordId);
         return evaluationRepository.findByRecordId(recordId);
+    }
+
+    @CacheEvict(value = "evaluations", key = "#recordId")
+    public void evictEvaluationCache(Long recordId) {
+        log.debug("清除评估缓存: recordId={}", recordId);
+    }
+
+    @Transactional
+    public void markEvaluationFailed(Long recordId, String reason) {
+        if (evaluationRepository.existsByRecordId(recordId)) {
+            recordRepository.findById(recordId).ifPresent(record -> {
+                record.setEvaluationStatus("COMPLETED");
+                record.setEvaluationError(null);
+                record.setEvaluationStartedAt(null);
+                recordRepository.save(record);
+            });
+            evictEvaluationCache(recordId);
+            return;
+        }
+        recordRepository.findById(recordId).ifPresent(record -> {
+            if ("COMPLETED".equals(record.getEvaluationStatus())) {
+                return;
+            }
+            record.setEvaluationStatus("FAILED");
+            record.setEvaluationError(reason);
+            record.setEvaluationStartedAt(null);
+            recordRepository.save(record);
+        });
+        evictEvaluationCache(recordId);
+    }
+
+    /**
+     * 手动重试时占用生成权。已有评估，或评估仍在时限内生成时返回 false。
+     */
+    @Transactional
+    public boolean claimEvaluationGeneration(Long recordId) {
+        InterviewRecord record = recordRepository.findById(recordId).orElse(null);
+        if (record == null || evaluationRepository.existsByRecordId(recordId)) {
+            return false;
+        }
+        LocalDateTime now = LocalDateTime.now();
+        int claimed = recordRepository.claimEvaluationGeneration(recordId, now, now.minusMinutes(10));
+        if (claimed == 0) {
+            return false;
+        }
+        evictEvaluationCache(recordId);
+        return true;
     }
 
     /**
@@ -280,6 +353,10 @@ public class EvaluationService {
                 generateEvaluation(recordId);
             } catch (Exception e) {
                 log.error("异步生成评估失败: recordId={}, error={}", recordId, e.getMessage());
+                String reason = e instanceof IllegalStateException && e.getMessage() != null && !e.getMessage().isBlank()
+                        ? e.getMessage()
+                        : "评估生成失败，请稍后重试";
+                markEvaluationFailed(recordId, reason);
             }
         }).start();
     }

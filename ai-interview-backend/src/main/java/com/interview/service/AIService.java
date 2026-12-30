@@ -58,7 +58,7 @@ public class AIService {
 
         } catch (Exception e) {
             log.error("STT 调用失败", e);
-            throw new RuntimeException("语音识别失败: " + e.getMessage());
+            throw new RuntimeException("语音识别失败，请稍后重试");
         }
     }
 
@@ -77,7 +77,7 @@ public class AIService {
 
         } catch (Exception e) {
             log.error("TTS 调用失败", e);
-            throw new RuntimeException("语音合成失败: " + e.getMessage());
+            throw new RuntimeException("语音合成失败，请稍后重试");
         }
     }
 

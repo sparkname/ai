@@ -222,6 +222,13 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             // 1. 调用 STT 识别
             sendMessage(session, Map.of("type", "status", "status", "recognizing"));
             String userText = aiService.speechToText(audioData.array());
+            if (userText == null || userText.isBlank()) {
+                sendMessage(session, Map.of(
+                        "type", "error",
+                        "message", "没有识别到有效语音，请重新回答"));
+                interviewSession.setPlaying(false);
+                return;
+            }
             log.info("🗣️ 用户说: {}", userText);
 
             // 2. 添加到对话历史
@@ -257,14 +264,19 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             // 保存 AI 消息到数据库
             saveMessageToDatabase(interviewSession, InterviewMessage.MessageRole.ASSISTANT, aiResponse);
 
-            // 5. 调用 TTS 生成语音
+            // 5. 调用 TTS 生成语音。合成失败时保留文字回复，并给出明确提示。
             sendMessage(session, Map.of("type", "status", "status", "speaking"));
-            byte[] audioBytes = aiService.textToSpeech(aiResponse);
-
-            if (interviewSession.isPlaying() && audioBytes != null) {
-                // 发送音频数据
-                session.sendMessage(new BinaryMessage(audioBytes));
-                sendMessage(session, Map.of("type", "audio_end"));
+            try {
+                byte[] audioBytes = aiService.textToSpeech(aiResponse);
+                if (interviewSession.isPlaying() && audioBytes != null) {
+                    session.sendMessage(new BinaryMessage(audioBytes));
+                    sendMessage(session, Map.of("type", "audio_end"));
+                }
+            } catch (Exception ttsError) {
+                log.error("语音合成失败", ttsError);
+                sendMessage(session, Map.of(
+                        "type", "error",
+                        "message", "语音合成失败，请稍后重试"));
             }
 
             interviewSession.setPlaying(false);
@@ -272,9 +284,12 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
 
         } catch (Exception e) {
             log.error("处理音频失败", e);
+            String errorMessage = e.getMessage() != null && e.getMessage().contains("语音识别")
+                    ? "语音识别失败，请稍后重试"
+                    : "语音处理失败，请稍后重试";
             sendMessage(session, Map.of(
                     "type", "error",
-                    "message", "语音处理失败，请稍后重试"));
+                    "message", errorMessage));
             interviewSession.setPlaying(false);
         }
     }
@@ -326,7 +341,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
         interviewSession.setDifficulty(difficulty);
 
         String prompt = String.format("""
-                你是%s的资深技术面试官。你正在对候选人进行一场关于"%s"的技术面试。
+                你是%s的资深技术面试官。你正在对候选人进行一场关于"%s"的技术面试，目标职位是%s，难度为%s。
 
                 面试规则：
                 1. 每次只问一个问题，等待用户回答
@@ -336,7 +351,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
                 5. 如果用户回答得好，给予肯定；如果回答有误，温和指出
 
                 请开始面试，先打个招呼，然后提出第一个问题。
-                """, company, topic);
+                """, company, topic, position, difficulty);
 
         interviewSession.setSystemPrompt(prompt);
         interviewSession.clearHistory();
@@ -355,11 +370,15 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             // 保存开场白到数据库
             saveMessageToDatabase(interviewSession, InterviewMessage.MessageRole.ASSISTANT, greeting);
 
-            // TTS
-            byte[] audioBytes = aiService.textToSpeech(greeting);
-            if (audioBytes != null) {
-                session.sendMessage(new BinaryMessage(audioBytes));
-                sendMessage(session, Map.of("type", "audio_end"));
+            try {
+                byte[] audioBytes = aiService.textToSpeech(greeting);
+                if (audioBytes != null) {
+                    session.sendMessage(new BinaryMessage(audioBytes));
+                    sendMessage(session, Map.of("type", "audio_end"));
+                }
+            } catch (Exception ttsError) {
+                log.error("开场白语音合成失败", ttsError);
+                sendMessage(session, Map.of("type", "error", "message", "语音合成失败，请稍后重试"));
             }
 
         } catch (Exception e) {
@@ -384,7 +403,8 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
                 log.info("📝 面试记录已更新为完成: recordId={}, duration={}s",
                         record.getId(), record.getDurationSeconds());
 
-                // 🎯 自动生成评估
+                record.setEvaluationStatus("PENDING");
+                interviewService.save(record);
                 log.info("📊 触发异步评估生成: recordId={}", recordId);
                 evaluationService.generateEvaluationAsync(recordId);
             } catch (Exception e) {
@@ -427,8 +447,11 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
                 interviewService.getById(interviewSession.getRecordId())
                         .filter(r -> r.getStatus() == InterviewRecord.InterviewStatus.IN_PROGRESS)
                         .ifPresent(r -> {
-                            interviewService.endInterview(r.getId());
-                            log.info("📝 连接关闭，面试记录已更新: recordId={}", r.getId());
+                            InterviewRecord ended = interviewService.endInterview(r.getId());
+                            ended.setEvaluationStatus("PENDING");
+                            interviewService.save(ended);
+                            evaluationService.generateEvaluationAsync(r.getId());
+                            log.info("📝 连接关闭，面试记录已更新并开始评估: recordId={}", r.getId());
                         });
             } catch (Exception e) {
                 log.error("更新面试记录失败", e);

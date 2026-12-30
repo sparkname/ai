@@ -51,11 +51,26 @@ public class EvaluationController {
             return ResponseEntity.status(403).body(Map.of("error", "无权访问此面试记录"));
         }
 
-        // 获取评估
-        return evaluationService.getEvaluation(recordId)
-                .map(this::toEvaluationDto)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        var evaluation = evaluationService.getEvaluation(recordId);
+        if (evaluation.isPresent()) {
+            return ResponseEntity.ok(toEvaluationDto(evaluation.get()));
+        }
+        if ("FAILED".equals(record.getEvaluationStatus())) {
+            return ResponseEntity.status(409).body(Map.of(
+                    "status", "failed",
+                    "error", record.getEvaluationError() != null
+                            ? record.getEvaluationError()
+                            : "评估生成失败，请稍后重试"));
+        }
+        if (record.getStatus() == InterviewRecord.InterviewStatus.COMPLETED
+                || "PENDING".equals(record.getEvaluationStatus())) {
+            return ResponseEntity.status(202).body(Map.of(
+                    "status", "pending",
+                    "message", "评估生成中"));
+        }
+        return ResponseEntity.status(404).body(Map.of(
+                "status", "missing",
+                "error", "评估尚未生成"));
     }
 
     /**
@@ -120,16 +135,19 @@ public class EvaluationController {
                     .body(Map.of("error", "面试尚未结束，无法生成评估"));
         }
 
-        try {
-            InterviewEvaluation evaluation = evaluationService.generateEvaluation(recordId);
-            return ResponseEntity.ok(toEvaluationDto(evaluation));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            log.error("生成评估失败", e);
-            return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "生成评估失败，请稍后重试"));
+        var existing = evaluationService.getEvaluation(recordId);
+        if (existing.isPresent()) {
+            return ResponseEntity.ok(toEvaluationDto(existing.get()));
         }
+        if (!evaluationService.claimEvaluationGeneration(recordId)) {
+            return ResponseEntity.status(202).body(Map.of(
+                    "status", "pending",
+                    "message", "评估生成中"));
+        }
+        evaluationService.generateEvaluationAsync(recordId);
+        return ResponseEntity.status(202).body(Map.of(
+                "status", "pending",
+                "message", "评估生成中"));
     }
 
     /**
