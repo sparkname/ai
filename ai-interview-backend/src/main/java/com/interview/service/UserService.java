@@ -1,7 +1,9 @@
 package com.interview.service;
 
 import com.interview.entity.User;
+import com.interview.exception.ApiException;
 import com.interview.repository.UserRepository;
+import org.springframework.http.HttpStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -53,7 +55,7 @@ public class UserService implements UserDetailsService {
     public User register(String username, String password, String email) {
         // 检查用户名是否已存在
         if (userRepository.existsByUsername(username)) {
-            throw new RuntimeException("用户名已存在");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "用户名已存在");
         }
 
         // 空邮箱必须存成 NULL。MySQL UNIQUE 把多个空字符串视为冲突。
@@ -61,7 +63,7 @@ public class UserService implements UserDetailsService {
 
         // 检查邮箱是否已存在（如果提供了邮箱）
         if (normalizedEmail != null && userRepository.existsByEmail(normalizedEmail)) {
-            throw new RuntimeException("邮箱已被注册");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "邮箱已被注册");
         }
 
         // 创建新用户
@@ -83,10 +85,10 @@ public class UserService implements UserDetailsService {
      */
     public User login(String usernameOrEmail, String password) {
         User user = userRepository.findByUsernameOrEmail(usernameOrEmail)
-                .orElseThrow(() -> new RuntimeException("用户名或密码错误"));
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "用户名或密码错误"));
 
         if (!passwordEncoder.matches(password, user.getPassword())) {
-            throw new RuntimeException("用户名或密码错误");
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "用户名或密码错误");
         }
 
         log.info("用户登录成功: id={}, username={}", user.getId(), user.getUsername());
@@ -113,7 +115,7 @@ public class UserService implements UserDetailsService {
     @Transactional
     public User updateUser(Long userId, String nickname, String email, String avatarUrl) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "用户不存在"));
 
         if (nickname != null && !nickname.isEmpty()) {
             user.setNickname(nickname);
@@ -123,7 +125,7 @@ public class UserService implements UserDetailsService {
             // 检查邮箱是否被其他用户使用
             Optional<User> existingUser = userRepository.findByEmail(email);
             if (existingUser.isPresent() && !existingUser.get().getId().equals(userId)) {
-                throw new RuntimeException("邮箱已被其他用户使用");
+                throw new ApiException(HttpStatus.BAD_REQUEST, "邮箱已被其他用户使用");
             }
             user.setEmail(email);
         }
@@ -141,10 +143,10 @@ public class UserService implements UserDetailsService {
     @Transactional
     public void changePassword(Long userId, String oldPassword, String newPassword) {
         User user = userRepository.findById(userId)
-                .orElseThrow(() -> new RuntimeException("用户不存在"));
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "用户不存在"));
 
         if (!passwordEncoder.matches(oldPassword, user.getPassword())) {
-            throw new RuntimeException("原密码错误");
+            throw new ApiException(HttpStatus.BAD_REQUEST, "原密码错误");
         }
 
         user.setPassword(passwordEncoder.encode(newPassword));

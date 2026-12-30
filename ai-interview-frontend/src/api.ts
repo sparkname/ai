@@ -39,7 +39,7 @@ export const api = {
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
             console.error('API: Login error', errorData);
-            throw new Error(errorData.error || errorData.message || 'Login failed');
+            throw new Error(errorData.error || errorData.message || '登录失败');
         }
         const data = await response.json();
         console.log('API: Login success, data:', data);
@@ -57,7 +57,7 @@ export const api = {
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
             console.error('API: Register error', errorData);
-            throw new Error(errorData.error || errorData.message || 'Registration failed');
+            throw new Error(errorData.error || errorData.message || '注册失败');
         }
         const data = await response.json();
         console.log('API: Register success, data:', data);

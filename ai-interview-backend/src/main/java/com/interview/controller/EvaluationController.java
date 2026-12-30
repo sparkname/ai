@@ -128,7 +128,7 @@ public class EvaluationController {
         } catch (Exception e) {
             log.error("生成评估失败", e);
             return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "生成评估失败: " + e.getMessage()));
+                    .body(Map.of("error", "生成评估失败，请稍后重试"));
         }
     }
 

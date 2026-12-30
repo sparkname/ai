@@ -34,6 +34,8 @@ pip install -r requirements.txt
 # 3. 配置环境变量
 export SILICONFLOW_API_KEY="sk-..."
 export GROQ_API_KEY="gsk_..."
+# 必须与后端 INTERNAL_API_TOKEN 一致。本地开发可与后端默认值相同。
+export INTERNAL_API_TOKEN="local-dev-internal-token"
 
 # 4. 启动（开发）
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload

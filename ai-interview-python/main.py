@@ -41,8 +41,9 @@ def _patched_read_file(self, file_path):
         return {}
 starlette.config.Config._read_file = _patched_read_file
 
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, File, UploadFile, HTTPException, Request
-from fastapi.responses import Response
+from fastapi.responses import Response, JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 import httpx
@@ -89,10 +90,17 @@ logger = setup_logging()
 limiter = Limiter(key_func=get_remote_address)
 
 # ============== FastAPI App ==============
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    settings.validate_required()
+    logger.info("Python 服务配置校验通过")
+    yield
+
 app = FastAPI(
     title="AI Interview - Python Microservice",
     description="提供 TTS 和 STT 服务，支持 AI 面试场景",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # 添加限流器到应用状态
@@ -105,8 +113,18 @@ app.add_middleware(
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With", "X-Internal-Token"],
 )
+
+
+@app.middleware("http")
+async def require_internal_token(request: Request, call_next):
+    if request.method != "OPTIONS" and request.url.path.startswith("/api/"):
+        expected = settings.internal_api_token
+        provided = request.headers.get("X-Internal-Token", "")
+        if not expected or provided != expected:
+            return JSONResponse(status_code=401, content={"detail": "未授权的内部调用"})
+    return await call_next(request)
 
 # ============== 数据模型 ==============
 class TTSRequest(BaseModel):

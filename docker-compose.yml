@@ -39,6 +39,8 @@ services:
       DB_USE_SSL: ${DB_USE_SSL:-false}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
       PYTHON_SERVICE_URL: http://python-service:8000
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
+      GUEST_MODE_ENABLED: "false"
     depends_on:
       mysql:
         condition: service_healthy
@@ -63,6 +65,7 @@ services:
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY}
       GROQ_API_KEY: ${GROQ_API_KEY:-}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       LOG_LEVEL: INFO
     networks:
       - interview-network

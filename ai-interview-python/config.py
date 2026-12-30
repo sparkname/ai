@@ -40,6 +40,10 @@ class Settings(BaseSettings):
         default="",
         description="Groq API Key"
     )
+    internal_api_token: str = Field(
+        default="",
+        description="后端调用语音接口使用的内部凭证"
+    )
     
     # ========== CORS 配置 ==========
     cors_origins: str = Field(
@@ -103,10 +107,10 @@ class Settings(BaseSettings):
     def validate_required(self) -> None:
         """验证必要的配置是否已设置"""
         missing = []
-        if not self.groq_api_key:
-            missing.append("GROQ_API_KEY")
         if not self.siliconflow_api_key:
             missing.append("SILICONFLOW_API_KEY")
+        if not self.internal_api_token:
+            missing.append("INTERNAL_API_TOKEN")
         if missing:
             raise ValueError(f"缺少必要的环境变量: {', '.join(missing)}. 请参考 .env.example 配置")
     

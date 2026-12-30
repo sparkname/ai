@@ -14,12 +14,23 @@ from httpx import Response
 # 设置测试环境变量
 os.environ["SILICONFLOW_API_KEY"] = "test-siliconflow-key"
 os.environ["GROQ_API_KEY"] = "test-groq-key"
+os.environ["INTERNAL_API_TOKEN"] = "test-internal-token"
 
 # 导入应用
 from main import app
 
+INTERNAL_HEADERS = {"X-Internal-Token": "test-internal-token"}
+
+
+class AuthedClient(TestClient):
+    def request(self, method, url, **kwargs):
+        headers = dict(kwargs.pop("headers", {}) or {})
+        headers.setdefault("X-Internal-Token", "test-internal-token")
+        return super().request(method, url, headers=headers, **kwargs)
+
+
 # 创建测试客户端
-client = TestClient(app)
+client = AuthedClient(app)
 
 
 class TestHealthCheck:
@@ -208,6 +219,11 @@ class TestErrorHandling:
         """无效端点应返回 404"""
         response = client.get("/api/nonexistent")
         assert response.status_code == 404
+
+    def test_stt_without_internal_token_returns_401(self):
+        raw_client = TestClient(app)
+        response = raw_client.post("/api/tts", json={"text": "你好"})
+        assert response.status_code == 401
 
     def test_wrong_method_returns_405(self):
         """错误的 HTTP 方法应返回 405"""

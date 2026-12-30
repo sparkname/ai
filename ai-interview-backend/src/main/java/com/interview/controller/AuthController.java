@@ -1,8 +1,11 @@
 package com.interview.controller;
 
 import com.interview.entity.User;
+import com.interview.exception.ApiException;
+import com.interview.service.RateLimitService;
 import com.interview.service.UserService;
 import com.interview.util.JwtUtil;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
@@ -10,11 +13,13 @@ import jakarta.validation.constraints.Size;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,57 +35,65 @@ public class AuthController {
 
     private final UserService userService;
     private final JwtUtil jwtUtil;
+    private final RateLimitService rateLimitService;
 
     /**
      * 用户注册
      */
     @PostMapping("/register")
-    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request) {
-        try {
-            User user = userService.register(
-                    request.getUsername(),
-                    request.getPassword(),
-                    request.getEmail());
+    public ResponseEntity<?> register(@Valid @RequestBody RegisterRequest request,
+                                      HttpServletRequest httpRequest) {
+        rateLimitService.check("register:" + clientIp(httpRequest), 5, Duration.ofMinutes(10),
+                "注册过于频繁，请稍后再试");
+        User user = userService.register(
+                request.getUsername(),
+                request.getPassword(),
+                request.getEmail());
 
-            // 注册成功后自动生成 Token
-            String token = jwtUtil.generateToken(user.getId(), user.getUsername());
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername());
 
-            Map<String, Object> response = new HashMap<>();
-            response.put("message", "注册成功");
-            response.put("token", token);
-            response.put("user", toUserResponse(user));
+        Map<String, Object> response = new HashMap<>();
+        response.put("message", "注册成功");
+        response.put("token", token);
+        response.put("user", toUserResponse(user));
 
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            log.error("注册失败: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", e.getMessage()));
-        }
+        return ResponseEntity.ok(response);
     }
 
     /**
      * 用户登录
      */
     @PostMapping("/login")
-    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request) {
-        try {
-            User user = userService.login(
-                    request.getUsername(),
-                    request.getPassword());
+    public ResponseEntity<?> login(@Valid @RequestBody LoginRequest request,
+                                   HttpServletRequest httpRequest) {
+        rateLimitService.check("login:" + clientIp(httpRequest), 10, Duration.ofMinutes(1),
+                "登录过于频繁，请稍后再试");
+        User user = userService.login(
+                request.getUsername(),
+                request.getPassword());
 
-            String token = jwtUtil.generateToken(user.getId(), user.getUsername());
+        String token = jwtUtil.generateToken(user.getId(), user.getUsername());
 
-            Map<String, Object> response = new HashMap<>();
-            response.put("message", "登录成功");
-            response.put("token", token);
-            response.put("user", toUserResponse(user));
+        Map<String, Object> response = new HashMap<>();
+        response.put("message", "登录成功");
+        response.put("token", token);
+        response.put("user", toUserResponse(user));
 
-            return ResponseEntity.ok(response);
-        } catch (Exception e) {
-            log.error("登录失败: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", e.getMessage()));
+        return ResponseEntity.ok(response);
+    }
+
+    private String clientIp(HttpServletRequest request) {
+        // 只信任反向代理写入的地址。X-Forwarded-For 最左端可以由客户端伪造。
+        String realIp = request.getHeader("X-Real-IP");
+        if (realIp != null && !realIp.isBlank()) {
+            return realIp.trim();
         }
+        String forwarded = request.getHeader("X-Forwarded-For");
+        if (forwarded != null && !forwarded.isBlank()) {
+            String[] hops = forwarded.split(",");
+            return hops[hops.length - 1].trim();
+        }
+        return request.getRemoteAddr();
     }
 
     /**
@@ -144,10 +157,11 @@ public class AuthController {
             return ResponseEntity.ok(Map.of(
                     "message", "更新成功",
                     "user", toUserResponse(user)));
+        } catch (ApiException e) {
+            throw e;
         } catch (Exception e) {
             log.error("更新用户信息失败: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", e.getMessage()));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "更新用户信息失败");
         }
     }
 
@@ -174,10 +188,11 @@ public class AuthController {
 
             return ResponseEntity.ok(Map.of(
                     "message", "密码修改成功"));
+        } catch (ApiException e) {
+            throw e;
         } catch (Exception e) {
             log.error("修改密码失败: {}", e.getMessage());
-            return ResponseEntity.badRequest().body(Map.of(
-                    "error", e.getMessage()));
+            throw new ApiException(HttpStatus.BAD_REQUEST, "修改密码失败");
         }
     }
 

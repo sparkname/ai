@@ -97,6 +97,7 @@ venv\Scripts\activate
 source venv/bin/activate
 
 pip install -r requirements.txt
+export INTERNAL_API_TOKEN="local-dev-internal-token"
 uvicorn main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
@@ -114,6 +115,7 @@ export LLM_API_KEY="your-siliconflow-api-key"
 export SILICONFLOW_API_KEY="your-siliconflow-api-key"
 export GROQ_API_KEY="your-groq-api-key"
 export JWT_SECRET="your-jwt-secret-min-32-chars"
+export INTERNAL_API_TOKEN="local-dev-internal-token"
 
 cd ai-interview-backend
 mvn spring-boot:run

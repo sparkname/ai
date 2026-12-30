@@ -47,6 +47,11 @@ public interface InterviewRecordRepository extends JpaRepository<InterviewRecord
     long countByUserId(Long userId);
 
     /**
+     * 统计用户在指定时间之后创建的面试次数
+     */
+    long countByUserIdAndCreatedAtGreaterThanEqual(Long userId, LocalDateTime start);
+
+    /**
      * 统计用户已完成的面试数量
      */
     long countByUserIdAndStatus(Long userId, InterviewStatus status);
