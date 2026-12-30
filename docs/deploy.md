@@ -6,7 +6,7 @@
 
 - 一台 Linux 主机
 - Docker Compose 启动前端、后端、Python 语音服务和 MySQL
-- 只对公网暴露 80/443；后端、Python、MySQL 留在 Compose 内网
+- 公网只开放 Caddy 的 80/443；Compose 把前端绑在 127.0.0.1:80，后端、Python、MySQL 留在内网
 - 生产环境必须登录后才能面试，访客模式关闭
 - 语音识别、语音合成和大模型默认走 SiliconFlow 国内接口
 
@@ -131,11 +131,11 @@ curl -fsS http://127.0.0.1/
 curl -fsS http://127.0.0.1/actuator/health/liveness
 ```
 
-前端由 Nginx 反代后端。浏览器访问 `http://服务器IP` 可以做内网或备案前的连通性检查。正式对用户开放前，应改成 HTTPS 域名。
+前端由 Nginx 反代后端。前端只监听本机 `127.0.0.1:80`，请在主机上用上面的 curl 检查。正式对用户开放前，应通过 Caddy 提供 HTTPS 域名。
 
 ## 6. 用 Caddy 自动配置 HTTPS
 
-Compose 默认把前端发布在主机 80 端口。Caddy 负责 443，并自动申请证书。
+Compose 把前端发布在主机 `127.0.0.1:80`，不对公网直接开放。Caddy 负责 80/443，并自动申请证书。
 
 安装 Caddy 后，写入 `/etc/caddy/Caddyfile`：
 
@@ -152,7 +152,7 @@ interview.example.com {
 sudo systemctl reload caddy
 ```
 
-Caddy 会处理证书申请和续期。前端 Nginx 已经转发 `/api/` 和 `/ws/`，Caddy 只需反代到本机 80 端口。
+Caddy 会处理证书申请和续期，并把真实客户端地址写入 `X-Forwarded-For`。前端 Nginx 只接受来自本机反代的这个地址，再交给后端做登录和注册限流。不要把前端 80 端口改回对公网开放，否则客户端可以伪造该地址。
 
 启用 HTTPS 后：
 

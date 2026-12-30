@@ -1,5 +1,5 @@
 # AI Interview System - 单机 Docker Compose 部署
-# 默认只对外暴露前端 80 端口。HTTPS 由主机上的 Caddy/Nginx 终止，见 docs/deploy.md。
+# 前端只发布在主机 127.0.0.1:80。公网 HTTPS 由主机上的 Caddy 终止，见 docs/deploy.md。
 
 services:
   frontend:
@@ -10,7 +10,7 @@ services:
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     container_name: ai-interview-frontend
     ports:
-      - "80:8080"
+      - "127.0.0.1:80:8080"
     depends_on:
       backend:
         condition: service_healthy
@@ -48,6 +48,7 @@ services:
       PYTHON_SERVICE_URL: http://python-service:8000
       INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN}
       GUEST_MODE_ENABLED: "false"
+      INTERVIEW_DAILY_LIMIT: ${INTERVIEW_DAILY_LIMIT:-20}
     depends_on:
       mysql:
         condition: service_healthy
