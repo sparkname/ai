@@ -135,16 +135,19 @@ public class EvaluationController {
                     .body(Map.of("error", "面试尚未结束，无法生成评估"));
         }
 
-        try {
-            InterviewEvaluation evaluation = evaluationService.generateEvaluation(recordId);
-            return ResponseEntity.ok(toEvaluationDto(evaluation));
-        } catch (IllegalStateException e) {
-            return ResponseEntity.badRequest().body(Map.of("error", e.getMessage()));
-        } catch (Exception e) {
-            log.error("生成评估失败", e);
-            return ResponseEntity.internalServerError()
-                    .body(Map.of("error", "生成评估失败，请稍后重试"));
+        var existing = evaluationService.getEvaluation(recordId);
+        if (existing.isPresent()) {
+            return ResponseEntity.ok(toEvaluationDto(existing.get()));
         }
+        if (!evaluationService.claimEvaluationGeneration(recordId)) {
+            return ResponseEntity.status(202).body(Map.of(
+                    "status", "pending",
+                    "message", "评估生成中"));
+        }
+        evaluationService.generateEvaluationAsync(recordId);
+        return ResponseEntity.status(202).body(Map.of(
+                "status", "pending",
+                "message", "评估生成中"));
     }
 
     /**

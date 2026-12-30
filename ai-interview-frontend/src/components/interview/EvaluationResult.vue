@@ -95,7 +95,12 @@ async function retryEvaluation() {
   error.value = ''
   pollingCount.value = 0
   try {
-    evaluation.value = await api.generateEvaluation(props.recordId, token) as Evaluation
+    const result = await api.generateEvaluation(props.recordId, token)
+    if (result.pending) {
+      await fetchEvaluation()
+      return
+    }
+    evaluation.value = result.evaluation as Evaluation
     loading.value = false
   } catch (e: any) {
     error.value = e.message || '重新生成评估失败'

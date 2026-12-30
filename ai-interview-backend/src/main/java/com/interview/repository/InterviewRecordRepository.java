@@ -7,6 +7,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -115,7 +116,7 @@ public interface InterviewRecordRepository extends JpaRepository<InterviewRecord
     /**
      * 带评分的投影查询
      */
-    @Query("SELECT new com.interview.dto.RecordSummary(r.id, r.topic, r.company, r.createdAt, r.status, e.overallScore) " +
+    @Query("SELECT new com.interview.dto.RecordSummary(r.id, r.topic, r.company, r.position, r.createdAt, r.status, r.durationSeconds, e.overallScore) " +
            "FROM InterviewRecord r LEFT JOIN r.evaluation e WHERE r.user.id = :userId ORDER BY r.createdAt DESC")
     List<RecordSummary> findSummariesWithScoreByUserId(@Param("userId") Long userId);
     
@@ -125,4 +126,12 @@ public interface InterviewRecordRepository extends JpaRepository<InterviewRecord
     @Query("SELECT new com.interview.dto.RecordSummary(r.id, r.topic, r.company, r.createdAt, r.status) " +
            "FROM InterviewRecord r WHERE r.user.id = :userId ORDER BY r.createdAt DESC")
     Page<RecordSummary> findSummariesByUserIdPaged(@Param("userId") Long userId, Pageable pageable);
+
+    /**
+     * 仅在当前没有进行中的评估时占用生成权，避免并发重试启动两个任务。
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE InterviewRecord r SET r.evaluationStatus = 'PENDING', r.evaluationError = null " +
+           "WHERE r.id = :recordId AND (r.evaluationStatus IS NULL OR r.evaluationStatus <> 'PENDING')")
+    int claimEvaluationGeneration(@Param("recordId") Long recordId);
 }

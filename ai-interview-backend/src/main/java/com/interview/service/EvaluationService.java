@@ -84,7 +84,10 @@ public class EvaluationService {
             return CompletableFuture.completedFuture(evaluation);
         } catch (Exception e) {
             log.error("异步生成评估失败: recordId={}", recordId, e);
-            markEvaluationFailed(recordId, "评估生成失败，请稍后重试");
+            String reason = e instanceof IllegalStateException && e.getMessage() != null && !e.getMessage().isBlank()
+                    ? e.getMessage()
+                    : "评估生成失败，请稍后重试";
+            markEvaluationFailed(recordId, reason);
             return CompletableFuture.failedFuture(e);
         }
     }
@@ -95,7 +98,7 @@ public class EvaluationService {
      * @param recordId 面试记录 ID
      * @return 生成的评估结果
      */
-    @Transactional
+    @Transactional(noRollbackFor = IllegalStateException.class)
     public InterviewEvaluation generateEvaluation(Long recordId) {
         log.info("🎯 开始生成面试评估: recordId={}", recordId);
 
@@ -106,6 +109,9 @@ public class EvaluationService {
         // 2. 检查是否已有评估
         if (evaluationRepository.existsByRecordId(recordId)) {
             log.warn("面试记录 {} 已存在评估，跳过", recordId);
+            record.setEvaluationStatus("COMPLETED");
+            record.setEvaluationError(null);
+            recordRepository.save(record);
             return evaluationRepository.findByRecordId(recordId).orElse(null);
         }
 
@@ -255,12 +261,41 @@ public class EvaluationService {
 
     @Transactional
     public void markEvaluationFailed(Long recordId, String reason) {
+        if (evaluationRepository.existsByRecordId(recordId)) {
+            recordRepository.findById(recordId).ifPresent(record -> {
+                record.setEvaluationStatus("COMPLETED");
+                record.setEvaluationError(null);
+                recordRepository.save(record);
+            });
+            evictEvaluationCache(recordId);
+            return;
+        }
         recordRepository.findById(recordId).ifPresent(record -> {
+            if ("COMPLETED".equals(record.getEvaluationStatus())) {
+                return;
+            }
             record.setEvaluationStatus("FAILED");
             record.setEvaluationError(reason);
             recordRepository.save(record);
         });
         evictEvaluationCache(recordId);
+    }
+
+    /**
+     * 手动重试时占用生成权。已有评估或正在生成时返回 false。
+     */
+    @Transactional
+    public boolean claimEvaluationGeneration(Long recordId) {
+        InterviewRecord record = recordRepository.findById(recordId).orElse(null);
+        if (record == null || evaluationRepository.existsByRecordId(recordId)) {
+            return false;
+        }
+        int claimed = recordRepository.claimEvaluationGeneration(recordId);
+        if (claimed == 0) {
+            return false;
+        }
+        evictEvaluationCache(recordId);
+        return true;
     }
 
     /**

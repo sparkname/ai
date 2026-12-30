@@ -104,15 +104,18 @@ export const api = {
         return response.json();
     },
 
-    async generateEvaluation(recordId: number, token: string): Promise<Evaluation> {
+    async generateEvaluation(recordId: number, token: string): Promise<{ pending: boolean; evaluation?: Evaluation }> {
         const response = await fetch(`${API_BASE_URL}/evaluations/generate/${recordId}`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${token}` },
         });
+        if (response.status === 202) {
+            return { pending: true };
+        }
         if (!response.ok) {
             const errorData = await response.json().catch(() => ({}));
             throw new Error(errorData.error || '重新生成评估失败');
         }
-        return response.json();
+        return { pending: false, evaluation: await response.json() };
     }
 };
