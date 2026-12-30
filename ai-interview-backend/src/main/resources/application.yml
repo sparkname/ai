@@ -30,7 +30,7 @@ spring:
       enabled: true
       path: /h2-console
       settings:
-        web-allow-others: true
+        web-allow-others: false
   
   # Flyway 数据库版本管理 (开发环境禁用，使用 JPA ddl-auto)
   flyway:
@@ -45,6 +45,12 @@ jwt:
 # Python AI 微服务地址
 ai-service:
   python-url: ${PYTHON_SERVICE_URL:http://localhost:8000}
+  internal-token: ${INTERNAL_API_TOKEN:local-dev-internal-token}
+
+# 面试访问控制
+interview:
+  guest-mode-enabled: ${GUEST_MODE_ENABLED:false}
+  daily-limit: ${INTERVIEW_DAILY_LIMIT:20}
 
 # LLM API 配置 (使用硅基流动 SiliconFlow)
 # 生产环境请通过环境变量 LLM_API_KEY 配置

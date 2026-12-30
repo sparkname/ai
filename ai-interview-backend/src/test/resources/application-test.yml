@@ -29,9 +29,13 @@ jwt:
   expiration: 3600000
 
 # Python 服务测试配置
-python:
-  service:
-    url: http://localhost:8000
+ai-service:
+  python-url: http://localhost:8000
+  internal-token: test-internal-token
+
+interview:
+  guest-mode-enabled: false
+  daily-limit: 20
 
 # 日志配置
 logging:

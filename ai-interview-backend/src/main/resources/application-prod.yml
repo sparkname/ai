@@ -55,6 +55,12 @@ jwt:
 # Python AI 微服务地址
 ai-service:
   python-url: ${PYTHON_SERVICE_URL:http://python-service:8000}
+  internal-token: ${INTERNAL_API_TOKEN}
+
+# 生产环境关闭访客面试
+interview:
+  guest-mode-enabled: false
+  daily-limit: ${INTERVIEW_DAILY_LIMIT:20}
 
 # LLM API 配置
 llm:
@@ -93,7 +99,7 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics,prometheus
+        include: health
   endpoint:
     health:
       show-details: when-authorized

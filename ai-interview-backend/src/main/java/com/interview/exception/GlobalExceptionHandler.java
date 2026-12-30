@@ -23,6 +23,12 @@ import java.util.Map;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    @ExceptionHandler(ApiException.class)
+    public ResponseEntity<Map<String, String>> handleApiException(ApiException e) {
+        log.warn("业务异常: {}", e.getMessage());
+        return ResponseEntity.status(e.getStatus()).body(Map.of("error", e.getMessage()));
+    }
+
     /**
      * 处理参数验证异常
      */
@@ -34,7 +40,7 @@ public class GlobalExceptionHandler {
             String errorMessage = error.getDefaultMessage();
             errors.put(fieldName, errorMessage);
         });
-        
+
         log.warn("参数验证失败: {}", errors);
         return ResponseEntity.badRequest()
                 .body(new ErrorResponse("VALIDATION_ERROR", "参数验证失败", errors));
@@ -47,7 +53,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleIllegalArgument(IllegalArgumentException e) {
         log.warn("参数错误: {}", e.getMessage());
         return ResponseEntity.badRequest()
-                .body(new ErrorResponse("BAD_REQUEST", e.getMessage()));
+                .body(new ErrorResponse("BAD_REQUEST", "请求参数不正确"));
     }
 
     /**
@@ -57,7 +63,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException e) {
         log.warn("状态错误: {}", e.getMessage());
         return ResponseEntity.badRequest()
-                .body(new ErrorResponse("INVALID_STATE", e.getMessage()));
+                .body(new ErrorResponse("INVALID_STATE", "当前状态不允许该操作"));
     }
 
     /**
@@ -91,13 +97,13 @@ public class GlobalExceptionHandler {
     }
 
     /**
-     * 处理运行时异常
+     * 处理运行时异常。内部细节只写日志，不回给浏览器。
      */
     @ExceptionHandler(RuntimeException.class)
     public ResponseEntity<ErrorResponse> handleRuntime(RuntimeException e) {
         log.error("运行时错误: {}", e.getMessage(), e);
         return ResponseEntity.internalServerError()
-                .body(new ErrorResponse("RUNTIME_ERROR", e.getMessage()));
+                .body(new ErrorResponse("RUNTIME_ERROR", "服务暂时不可用，请稍后再试"));
     }
 
     /**

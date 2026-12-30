@@ -20,9 +20,12 @@ public class AIService {
 
     private final WebClient webClient;
 
-    public AIService(@Value("${ai-service.python-url}") String pythonUrl) {
+    public AIService(
+            @Value("${ai-service.python-url}") String pythonUrl,
+            @Value("${ai-service.internal-token:}") String internalToken) {
         this.webClient = WebClient.builder()
                 .baseUrl(pythonUrl)
+                .defaultHeader("X-Internal-Token", internalToken)
                 .codecs(configurer -> configurer.defaultCodecs().maxInMemorySize(10 * 1024 * 1024))
                 .build();
     }

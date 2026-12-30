@@ -62,9 +62,8 @@ public class SecurityConfig {
                                 "/ws/**", // WebSocket 端点
                                 "/h2-console/**", // H2 控制台
                                 "/error", // 错误页面
-                                "/actuator/**", // 监控端点
-                                "/swagger-ui/**", // Swagger UI
-                                "/v3/api-docs/**" // OpenAPI 文档
+                                "/actuator/health", // 仅公开健康检查
+                                "/actuator/health/**"
                         ).permitAll()
                         // 其他请求需要认证
                         .anyRequest().authenticated())

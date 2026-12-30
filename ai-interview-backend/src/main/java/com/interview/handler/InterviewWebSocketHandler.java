@@ -5,21 +5,30 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.interview.entity.InterviewMessage;
 import com.interview.entity.InterviewRecord;
 import com.interview.entity.User;
+import com.interview.exception.ApiException;
 import com.interview.model.InterviewSession;
+import com.interview.repository.InterviewRecordRepository;
 import com.interview.repository.UserRepository;
 import com.interview.service.AIService;
 import com.interview.service.EvaluationService;
 import com.interview.service.InterviewService;
 import com.interview.service.LLMService;
+import com.interview.service.RateLimitService;
 import com.interview.util.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.*;
 import org.springframework.web.socket.handler.AbstractWebSocketHandler;
 
 import java.io.IOException;
 import java.net.URI;
+import java.net.URLDecoder;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -46,6 +55,14 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
     private final UserRepository userRepository;
     private final InterviewService interviewService;
     private final EvaluationService evaluationService;
+    private final InterviewRecordRepository interviewRecordRepository;
+    private final RateLimitService rateLimitService;
+
+    @Value("${interview.guest-mode-enabled:false}")
+    private boolean guestModeEnabled;
+
+    @Value("${interview.daily-limit:20}")
+    private int dailyInterviewLimit;
 
     // 会话存储: sessionId -> InterviewSession
     private final Map<String, InterviewSession> sessions = new ConcurrentHashMap<>();
@@ -56,7 +73,9 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             JwtUtil jwtUtil,
             UserRepository userRepository,
             InterviewService interviewService,
-            EvaluationService evaluationService) {
+            EvaluationService evaluationService,
+            InterviewRecordRepository interviewRecordRepository,
+            RateLimitService rateLimitService) {
         this.aiService = aiService;
         this.llmService = llmService;
         this.objectMapper = objectMapper;
@@ -64,6 +83,8 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
         this.userRepository = userRepository;
         this.interviewService = interviewService;
         this.evaluationService = evaluationService;
+        this.interviewRecordRepository = interviewRecordRepository;
+        this.rateLimitService = rateLimitService;
     }
 
     @Override
@@ -86,6 +107,14 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             }
         } catch (Exception e) {
             log.warn("用户认证失败: {}", e.getMessage());
+        }
+
+        if (!authenticated && !guestModeEnabled) {
+            sendMessage(session, Map.of(
+                    "type", "error",
+                    "message", "请先登录后再开始面试"));
+            session.close(CloseStatus.POLICY_VIOLATION);
+            return;
         }
 
         // 创建面试会话
@@ -127,7 +156,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
         for (String param : query.split("&")) {
             String[] pair = param.split("=");
             if (pair.length == 2 && "token".equals(pair[0])) {
-                return pair[1];
+                return URLDecoder.decode(pair[1], StandardCharsets.UTF_8);
             }
         }
         return null;
@@ -235,7 +264,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
             log.error("处理音频失败", e);
             sendMessage(session, Map.of(
                     "type", "error",
-                    "message", e.getMessage()));
+                    "message", "语音处理失败，请稍后重试"));
             interviewSession.setPlaying(false);
         }
     }
@@ -269,6 +298,23 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
 
         interviewSession.setSystemPrompt(prompt);
         interviewSession.clearHistory();
+
+        if (interviewSession.getUserId() != null) {
+            try {
+                rateLimitService.check("interview-start:" + interviewSession.getUserId(), 10, Duration.ofHours(1),
+                        "开始面试过于频繁，请稍后再试");
+                LocalDateTime startOfDay = LocalDate.now().atStartOfDay();
+                long todayCount = interviewRecordRepository.countByUserIdAndCreatedAtGreaterThanEqual(
+                        interviewSession.getUserId(), startOfDay);
+                if (todayCount >= dailyInterviewLimit) {
+                    throw new ApiException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,
+                            "今日面试次数已达上限，请明天再试");
+                }
+            } catch (ApiException e) {
+                sendMessage(session, Map.of("type", "error", "message", e.getMessage()));
+                return;
+            }
+        }
 
         log.info("🎯 开始面试: {} - {} (用户: {})", company, topic, interviewSession.getUsername());
 
@@ -307,7 +353,7 @@ public class InterviewWebSocketHandler extends AbstractWebSocketHandler {
 
         } catch (Exception e) {
             log.error("开始面试失败", e);
-            sendMessage(session, Map.of("type", "error", "message", e.getMessage()));
+            sendMessage(session, Map.of("type", "error", "message", "开始面试失败，请稍后重试"));
         }
     }
 
