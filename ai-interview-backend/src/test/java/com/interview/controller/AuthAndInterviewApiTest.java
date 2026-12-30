@@ -20,6 +20,7 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -149,6 +150,45 @@ class AuthAndInterviewApiTest {
                 .isEqualTo(HttpStatus.FORBIDDEN.value());
     }
 
+    @Test
+    @DisplayName("超时仍停在生成中的评估可以重新生成")
+    void stalePendingEvaluationCanBeRetried() throws Exception {
+        String ownerName = uniqueName("stale");
+        String ownerToken = register(ownerName, uniqueIp());
+        User owner = userRepository.findByUsername(ownerName).orElseThrow();
+
+        InterviewRecord fresh = interviewRecordRepository.save(InterviewRecord.builder()
+                .user(owner)
+                .topic("Java 后端开发")
+                .status(InterviewRecord.InterviewStatus.COMPLETED)
+                .evaluationStatus("PENDING")
+                .evaluationStartedAt(LocalDateTime.now())
+                .build());
+        HttpResponse<String> freshRetry = postJson("/api/evaluations/generate/" + fresh.getId(), uniqueIp(), "{}", ownerToken);
+        assertThat(freshRetry.statusCode()).isEqualTo(HttpStatus.ACCEPTED.value());
+        assertThat(get("/api/evaluations/" + fresh.getId(), ownerToken).statusCode())
+                .isEqualTo(HttpStatus.ACCEPTED.value());
+
+        InterviewRecord stale = interviewRecordRepository.save(InterviewRecord.builder()
+                .user(owner)
+                .topic("Java 后端开发")
+                .status(InterviewRecord.InterviewStatus.COMPLETED)
+                .evaluationStatus("PENDING")
+                .evaluationStartedAt(LocalDateTime.now().minusMinutes(20))
+                .build());
+        HttpResponse<String> staleRetry = postJson("/api/evaluations/generate/" + stale.getId(), uniqueIp(), "{}", ownerToken);
+        assertThat(staleRetry.statusCode()).isEqualTo(HttpStatus.ACCEPTED.value());
+
+        HttpResponse<String> evaluation = get("/api/evaluations/" + stale.getId(), ownerToken);
+        for (int i = 0; i < 20 && evaluation.statusCode() == HttpStatus.ACCEPTED.value(); i++) {
+            Thread.sleep(250);
+            evaluation = get("/api/evaluations/" + stale.getId(), ownerToken);
+        }
+        assertThat(evaluation.statusCode()).isEqualTo(HttpStatus.CONFLICT.value());
+        assertThat(objectMapper.readTree(evaluation.body()).get("error").asText())
+                .contains("对话轮次不足");
+    }
+
     private String register(String username, String ip) throws Exception {
         HttpResponse<String> result = postJson("/api/auth/register", ip, """
                 {"username":"%s","password":"password123"}
@@ -160,13 +200,19 @@ class AuthAndInterviewApiTest {
     }
 
     private HttpResponse<String> postJson(String path, String ip, String body) throws Exception {
-        HttpRequest request = HttpRequest.newBuilder()
+        return postJson(path, ip, body, null);
+    }
+
+    private HttpResponse<String> postJson(String path, String ip, String body, String token) throws Exception {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create("http://127.0.0.1:" + port + path))
                 .header("Content-Type", "application/json")
                 .header("X-Forwarded-For", ip)
-                .POST(HttpRequest.BodyPublishers.ofString(body))
-                .build();
-        return httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+                .POST(HttpRequest.BodyPublishers.ofString(body));
+        if (token != null) {
+            builder.header("Authorization", "Bearer " + token);
+        }
+        return httpClient.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private HttpResponse<String> get(String path, String token) throws Exception {
