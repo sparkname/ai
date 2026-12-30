@@ -28,15 +28,21 @@ public class RateLimitService {
         if (checks.incrementAndGet() % 64 == 0 || hits.size() > 5_000) {
             evictStale(now);
         }
-        Deque<Long> queue = hits.computeIfAbsent(key, ignored -> new ArrayDeque<>());
-        synchronized (queue) {
-            while (!queue.isEmpty() && queue.peekFirst() < cutoff) {
-                queue.removeFirst();
+        while (true) {
+            Deque<Long> queue = hits.computeIfAbsent(key, ignored -> new ArrayDeque<>());
+            synchronized (queue) {
+                if (hits.get(key) != queue) {
+                    continue;
+                }
+                while (!queue.isEmpty() && queue.peekFirst() < cutoff) {
+                    queue.removeFirst();
+                }
+                if (queue.size() >= limit) {
+                    throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, message);
+                }
+                queue.addLast(now);
+                return;
             }
-            if (queue.size() >= limit) {
-                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, message);
-            }
-            queue.addLast(now);
         }
     }
 
@@ -45,6 +51,9 @@ public class RateLimitService {
         hits.entrySet().removeIf(entry -> {
             Deque<Long> queue = entry.getValue();
             synchronized (queue) {
+                if (hits.get(entry.getKey()) != queue) {
+                    return false;
+                }
                 Long last = queue.peekLast();
                 return last == null || last < staleBefore;
             }
