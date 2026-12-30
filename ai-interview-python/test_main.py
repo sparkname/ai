@@ -79,16 +79,15 @@ class TestTTSEndpoint:
         response = client.post("/api/tts", json={})
         assert response.status_code == 422
 
-    @patch("main.tts_with_siliconflow")
+    @patch("main.tts_with_siliconflow", new_callable=AsyncMock)
     async def test_tts_valid_text_returns_audio(self, mock_tts):
         """有效文本应返回音频数据"""
-        # 模拟 TTS 服务返回
         mock_tts.return_value = b"fake audio data"
-        
+
         response = client.post("/api/tts", json={"text": "你好"})
-        
-        # 可能成功或失败，取决于是否能连接到服务
-        assert response.status_code in [200, 500, 503]
+
+        assert response.status_code == 200
+        assert response.content == b"fake audio data"
 
     def test_tts_long_text_returns_400(self):
         """超长文本应返回 400 错误"""
@@ -107,7 +106,7 @@ class TestTTSEndpoint:
 
     def test_tts_response_content_type(self):
         """TTS 响应应为音频类型"""
-        with patch("main.tts_with_siliconflow") as mock_tts:
+        with patch("main.tts_with_siliconflow", new_callable=AsyncMock) as mock_tts:
             mock_tts.return_value = b"fake audio"
             response = client.post("/api/tts", json={"text": "你好"})
             
