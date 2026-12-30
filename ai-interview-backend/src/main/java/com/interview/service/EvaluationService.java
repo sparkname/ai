@@ -15,6 +15,7 @@ import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -111,6 +112,7 @@ public class EvaluationService {
             log.warn("面试记录 {} 已存在评估，跳过", recordId);
             record.setEvaluationStatus("COMPLETED");
             record.setEvaluationError(null);
+            record.setEvaluationStartedAt(null);
             recordRepository.save(record);
             return evaluationRepository.findByRecordId(recordId).orElse(null);
         }
@@ -121,12 +123,14 @@ public class EvaluationService {
             log.warn("面试记录 {} 对话轮次过少，无法评估", recordId);
             record.setEvaluationStatus("FAILED");
             record.setEvaluationError("对话轮次不足，至少完成一轮问答后再结束面试");
+            record.setEvaluationStartedAt(null);
             recordRepository.save(record);
             throw new IllegalStateException("对话轮次不足，至少完成一轮问答后再结束面试");
         }
 
         record.setEvaluationStatus("PENDING");
         record.setEvaluationError(null);
+        record.setEvaluationStartedAt(LocalDateTime.now());
         recordRepository.save(record);
 
         // 4. 构建对话历史文本
@@ -159,6 +163,7 @@ public class EvaluationService {
         record.setEvaluation(evaluation);
         record.setEvaluationStatus("COMPLETED");
         record.setEvaluationError(null);
+        record.setEvaluationStartedAt(null);
         recordRepository.save(record);
         evictEvaluationCache(recordId);
         log.info("✅ 面试评估已生成: evaluationId={}, overallScore={}",
@@ -265,6 +270,7 @@ public class EvaluationService {
             recordRepository.findById(recordId).ifPresent(record -> {
                 record.setEvaluationStatus("COMPLETED");
                 record.setEvaluationError(null);
+                record.setEvaluationStartedAt(null);
                 recordRepository.save(record);
             });
             evictEvaluationCache(recordId);
@@ -276,13 +282,14 @@ public class EvaluationService {
             }
             record.setEvaluationStatus("FAILED");
             record.setEvaluationError(reason);
+            record.setEvaluationStartedAt(null);
             recordRepository.save(record);
         });
         evictEvaluationCache(recordId);
     }
 
     /**
-     * 手动重试时占用生成权。已有评估或正在生成时返回 false。
+     * 手动重试时占用生成权。已有评估，或评估仍在时限内生成时返回 false。
      */
     @Transactional
     public boolean claimEvaluationGeneration(Long recordId) {
@@ -290,7 +297,8 @@ public class EvaluationService {
         if (record == null || evaluationRepository.existsByRecordId(recordId)) {
             return false;
         }
-        int claimed = recordRepository.claimEvaluationGeneration(recordId);
+        LocalDateTime now = LocalDateTime.now();
+        int claimed = recordRepository.claimEvaluationGeneration(recordId, now, now.minusMinutes(10));
         if (claimed == 0) {
             return false;
         }
@@ -345,6 +353,10 @@ public class EvaluationService {
                 generateEvaluation(recordId);
             } catch (Exception e) {
                 log.error("异步生成评估失败: recordId={}, error={}", recordId, e.getMessage());
+                String reason = e instanceof IllegalStateException && e.getMessage() != null && !e.getMessage().isBlank()
+                        ? e.getMessage()
+                        : "评估生成失败，请稍后重试";
+                markEvaluationFailed(recordId, reason);
             }
         }).start();
     }

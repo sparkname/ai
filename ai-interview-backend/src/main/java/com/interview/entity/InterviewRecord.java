@@ -69,6 +69,9 @@ public class InterviewRecord {
     @Column(name = "evaluation_error", length = 500)
     private String evaluationError;
 
+    @Column(name = "evaluation_started_at")
+    private LocalDateTime evaluationStartedAt;
+
     // 面试消息
     @OneToMany(mappedBy = "record", cascade = CascadeType.ALL, orphanRemoval = true)
     @OrderBy("messageOrder ASC")

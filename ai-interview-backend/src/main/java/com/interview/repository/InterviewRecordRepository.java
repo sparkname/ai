@@ -129,9 +129,13 @@ public interface InterviewRecordRepository extends JpaRepository<InterviewRecord
 
     /**
      * 仅在当前没有进行中的评估时占用生成权，避免并发重试启动两个任务。
+     * 超过时限仍停在 PENDING 的记录可以重新占用，避免进程中断后无法重试。
      */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
-    @Query("UPDATE InterviewRecord r SET r.evaluationStatus = 'PENDING', r.evaluationError = null " +
-           "WHERE r.id = :recordId AND (r.evaluationStatus IS NULL OR r.evaluationStatus <> 'PENDING')")
-    int claimEvaluationGeneration(@Param("recordId") Long recordId);
+    @Query("UPDATE InterviewRecord r SET r.evaluationStatus = 'PENDING', r.evaluationError = null, r.evaluationStartedAt = :startedAt " +
+           "WHERE r.id = :recordId AND (r.evaluationStatus IS NULL OR r.evaluationStatus <> 'PENDING' " +
+           "OR r.evaluationStartedAt IS NULL OR r.evaluationStartedAt < :staleBefore)")
+    int claimEvaluationGeneration(@Param("recordId") Long recordId,
+                                  @Param("startedAt") LocalDateTime startedAt,
+                                  @Param("staleBefore") LocalDateTime staleBefore);
 }
