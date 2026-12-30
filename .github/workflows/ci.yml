@@ -85,7 +85,8 @@ jobs:
   # ============== 前端 E2E 测试 ==============
   test-e2e:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # Playwright 1.58 无法在 ubuntu-latest 的 Ubuntu 26.04 上安装 Chromium
+    runs-on: ubuntu-24.04
     needs: [test-backend, test-frontend]
     
     steps:
