@@ -55,8 +55,9 @@ CREATE TABLE IF NOT EXISTS interview_evaluations (
     FOREIGN KEY (record_id) REFERENCES interview_records(id) ON DELETE CASCADE
 );
 
--- 索引
-CREATE INDEX IF NOT EXISTS idx_interview_records_user_id ON interview_records(user_id);
-CREATE INDEX IF NOT EXISTS idx_interview_records_status ON interview_records(status);
-CREATE INDEX IF NOT EXISTS idx_interview_messages_record_id ON interview_messages(record_id);
-CREATE INDEX IF NOT EXISTS idx_interview_evaluations_record_id ON interview_evaluations(record_id);
+-- 生产环境由 Flyway 管理 schema，不再把本文件挂到 MySQL 初始化目录。
+-- 如需手工初始化，请使用普通 CREATE INDEX（MySQL 8 不支持 IF NOT EXISTS）。
+CREATE INDEX idx_interview_records_user_id ON interview_records(user_id);
+CREATE INDEX idx_interview_records_status ON interview_records(status);
+CREATE INDEX idx_interview_messages_record_id ON interview_messages(record_id);
+CREATE INDEX idx_interview_evaluations_record_id ON interview_evaluations(record_id);

@@ -78,8 +78,7 @@ docker compose up -d
 
 # 3. 访问
 # 前端：http://localhost
-# 后端：http://localhost:8080
-# Python：http://localhost:8000
+# 后端、Python 和 MySQL 默认只在 Compose 内网中访问
 ```
 
 ### 方式二：本地手动启动
@@ -134,7 +133,7 @@ npm run dev
 | 服务 | 用途 | 获取地址 |
 |------|------|----------|
 | SiliconFlow | LLM (DeepSeek-V3) + TTS (CosyVoice2) | https://siliconflow.cn |
-| Groq | STT (Whisper) | https://console.groq.com |
+| Groq | 可选 STT（默认已改为 SiliconFlow） | https://console.groq.com |
 
 ## 测试
 

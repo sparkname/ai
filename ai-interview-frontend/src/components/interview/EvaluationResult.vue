@@ -33,7 +33,7 @@ const error = ref('')
 const pollingCount = ref(0)
 const maxPolling = 10 // 最多轮询 10 次
 
-import { auth } from '../auth'
+import { auth } from '../../auth'
 
 
 // 获取评估数据

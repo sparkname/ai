@@ -7,11 +7,10 @@ on:
   push:
     branches: [main, develop]
   pull_request:
-    branches: [main]
 
 env:
   JAVA_VERSION: '17'
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
   PYTHON_VERSION: '3.11'
 
 jobs:
@@ -86,7 +85,8 @@ jobs:
   # ============== 前端 E2E 测试 ==============
   test-e2e:
     name: E2E Tests
-    runs-on: ubuntu-latest
+    # Playwright 1.58 无法在 ubuntu-latest 的 Ubuntu 26.04 上安装 Chromium
+    runs-on: ubuntu-24.04
     needs: [test-backend, test-frontend]
     
     steps:
@@ -172,10 +172,6 @@ jobs:
         with:
           java-version: ${{ env.JAVA_VERSION }}
           distribution: 'temurin'
-
-      - name: Build backend JAR
-        working-directory: ./ai-interview-backend
-        run: mvn clean package -DskipTests
 
       - name: Build Backend Docker Image
         uses: docker/build-push-action@v5

@@ -12,6 +12,11 @@ const loading = ref(false);
 
 const emit = defineEmits(['login-success']);
 
+function toggleMode() {
+  isRegister.value = !isRegister.value;
+  error.value = '';
+}
+
 async function handleSubmit() {
   error.value = '';
   loading.value = true;
@@ -29,7 +34,7 @@ async function handleSubmit() {
     }
   } catch (e: any) {
     console.error('Auth error:', e);
-    error.value = e.message || 'An error occurred';
+    error.value = e.message || '请求失败，请稍后重试';
   } finally {
     loading.value = false;
   }
@@ -39,35 +44,35 @@ async function handleSubmit() {
 <template>
   <div class="login-container glass">
     <div class="login-header">
-      <h2>{{ isRegister ? 'Join the Future' : 'Welcome Back' }}</h2>
-      <p>{{ isRegister ? 'Create your account to start' : 'Login to continue your interview journey' }}</p>
+      <h2>{{ isRegister ? '创建账号' : '欢迎回来' }}</h2>
+      <p>{{ isRegister ? '注册后即可开始模拟面试' : '登录后继续你的面试练习' }}</p>
     </div>
 
     <form @submit.prevent="handleSubmit" class="login-form">
       <div class="form-group">
-        <label>Username</label>
-        <input v-model="username" type="text" required placeholder="Enter your username" />
+        <label for="username">用户名</label>
+        <input id="username" v-model="username" name="username" type="text" required placeholder="请输入用户名" autocomplete="username" />
       </div>
       
       <div v-if="isRegister" class="form-group">
-        <label>Email (Optional)</label>
-        <input v-model="email" type="email" placeholder="Enter your email" />
+        <label for="email">邮箱（可选）</label>
+        <input id="email" v-model="email" name="email" type="email" placeholder="请输入邮箱" autocomplete="email" />
       </div>
 
       <div class="form-group">
-        <label>Password</label>
-        <input v-model="password" type="password" required placeholder="Enter your password" />
+        <label for="password">密码</label>
+        <input id="password" v-model="password" name="password" type="password" required placeholder="请输入密码" autocomplete="current-password" />
       </div>
 
-      <div v-if="error" class="error-msg">{{ error }}</div>
+      <div v-if="error" class="error-msg" role="alert">{{ error }}</div>
 
       <button type="submit" class="btn btn-primary" :disabled="loading">
-        {{ loading ? 'Processing...' : (isRegister ? 'Sign Up' : 'Login') }}
+        {{ loading ? '处理中...' : (isRegister ? '注册' : '登录') }}
       </button>
 
       <div class="switch-mode">
-        <span @click="isRegister = !isRegister">
-          {{ isRegister ? 'Already have an account? Login' : "Don't have an account? Sign Up" }}
+        <span @click="toggleMode">
+          {{ isRegister ? '已有账号？去登录' : '还没有账号？去注册' }}
         </span>
       </div>
     </form>

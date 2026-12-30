@@ -51,7 +51,7 @@ export const api = {
         const response = await fetch(`${API_BASE_URL}/auth/register`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ username, password, email }),
+            body: JSON.stringify({ username, password, email: email?.trim() ? email.trim() : undefined }),
         });
         console.log('API: Register response status', response.status);
         if (!response.ok) {
