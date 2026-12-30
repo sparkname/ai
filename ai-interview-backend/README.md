@@ -24,6 +24,7 @@ export DB_USERNAME=root
 export DB_PASSWORD=yourpassword
 export LLM_API_KEY=sk-...
 export JWT_SECRET=your-jwt-secret-min-32-chars
+export INTERNAL_API_TOKEN=replace-with-a-random-internal-token
 mvn spring-boot:run
 ```
 
@@ -39,8 +40,11 @@ mvn spring-boot:run
 | `/api/evaluations/my` | GET | 分页获取我的所有评估 | 是 |
 | `/api/evaluations/my/stats` | GET | 评估统计（平均分等） | 是 |
 | `/api/evaluations/generate/{id}` | POST | 手动触发评估生成 | 是 |
+| `/api/interviews/my` | GET | 当前用户的面试历史 | 是 |
+| `/api/interviews/{recordId}` | GET | 当前用户的面试详情 | 是 |
 | `/ws/interview` | WS | 面试 WebSocket，携带 `?token=` | 是 |
-| `/actuator/health` | GET | 服务健康检查 | 否 |
+| `/actuator/health/liveness` | GET | 存活检查，不访问外部模型接口 | 否 |
+| `/actuator/health/readiness` | GET | 就绪检查，包含数据库 | 否 |
 
 ## WebSocket 消息协议
 

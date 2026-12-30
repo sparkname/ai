@@ -18,8 +18,8 @@ AI 驱动的智能模拟面试系统，提供真实的全语音对话面试体�
 ┌──────▼──────────────┐        ┌─────────▼──────────┐
 │  Python FastAPI      │        │  SiliconFlow API   │
 │  端口 8000           │        │  DeepSeek-V3 LLM   │
-│  Groq Whisper (STT)  │        └────────────────────┘
-│  CosyVoice2   (TTS)  │
+│  SenseVoice    (STT) │        └────────────────────┘
+│  CosyVoice2    (TTS) │
 └──────────────────────┘
        │
 ┌──────▼──────────────┐
@@ -34,7 +34,7 @@ AI 驱动的智能模拟面试系统，提供真实的全语音对话面试体�
 |------|------|
 | 前端 | Vue 3 + TypeScript + Pinia + Vite |
 | 后端 | Spring Boot 3.2 + Spring Security + WebSocket + JPA |
-| AI 服务 | Python FastAPI + Groq Whisper (STT) + SiliconFlow CosyVoice2 (TTS) |
+| AI 服务 | Python FastAPI + SiliconFlow SenseVoice (STT) + CosyVoice2 (TTS) |
 | LLM | SiliconFlow 托管 DeepSeek-V3 |
 | 数据库 | MySQL 8.0（生产）/ H2（开发） |
 | 缓存 | Caffeine 本地缓存 |
@@ -48,7 +48,7 @@ AI 驱动的智能模拟面试系统，提供真实的全语音对话面试体�
 - **多公司模拟** — 阿里 / 腾讯 / 字节 / 百度 / 美团 / 京东 / 华为
 - **AI 评估报告** — 面试结束自动生成综合评分 + 技术 / 沟通 / 解决问题三维分析 + 改进建议
 - **对话历史** — 完整保存面试对话，可复盘
-- **JWT 认证** — 注册 / 登录 / Token 刷新
+- **JWT 认证** — 开放注册 / 登录 / Token 刷新；生产环境必须登录后才能面试
 
 ## 目录结构
 
@@ -58,8 +58,8 @@ ai/
 ├── ai-interview-frontend/   # Vue 3 前端
 ├── ai-interview-python/     # Python AI 微服务（STT / TTS）
 ├── docs/                    # 开发文档
+│   ├── deploy.md
 │   ├── optimization-guide.md
-│   ├── functional-test-report.md
 │   └── ...
 └── docker-compose.yml
 ```
@@ -79,6 +79,7 @@ docker compose up -d
 # 3. 访问
 # 前端：http://localhost
 # 后端、Python 和 MySQL 默认只在 Compose 内网中访问
+# 生产 HTTPS、备份和回滚见 docs/deploy.md
 ```
 
 ### 方式二：本地手动启动
@@ -134,7 +135,7 @@ npm run dev
 
 | 服务 | 用途 | 获取地址 |
 |------|------|----------|
-| SiliconFlow | LLM (DeepSeek-V3) + TTS (CosyVoice2) | https://siliconflow.cn |
+| SiliconFlow | LLM (DeepSeek-V3) + STT (SenseVoice) + TTS (CosyVoice2) | https://siliconflow.cn |
 | Groq | 可选 STT（默认已改为 SiliconFlow） | https://console.groq.com |
 
 ## 测试
@@ -146,7 +147,7 @@ mvn test
 
 # 前端单元测试
 cd ai-interview-frontend
-npm run test:unit
+npm run test:run
 
 # Python 测试
 cd ai-interview-python
@@ -165,12 +166,13 @@ pytest test_main.py -v
 
 | 文档 | 说明 |
 |------|------|
-| [docs/optimization-guide.md](docs/optimization-guide.md) | 项目优化与改进建议 |
-| [docs/functional-test-report.md](docs/functional-test-report.md) | 功能测试报告 |
-| [docs/phase5-completion-report.md](docs/phase5-completion-report.md) | 集成测试完成报告 |
+| [docs/deploy.md](docs/deploy.md) | 单机部署、HTTPS、备份、升级和回滚 |
+| [docs/optimization-guide.md](docs/optimization-guide.md) | 早期优化建议，部分内容已过时 |
+| [docs/functional-test-report.md](docs/functional-test-report.md) | 早期功能测试记录，不能当作当前验收结论 |
+| [docs/phase5-completion-report.md](docs/phase5-completion-report.md) | 早期集成测试记录，不能当作当前验收结论 |
 | [ai-interview-backend/README.md](ai-interview-backend/README.md) | 后端开发说明 |
 | [ai-interview-python/README.md](ai-interview-python/README.md) | Python 服务说明 |
 
 ## License
 
-MIT
+本仓库目前没有 LICENSE 文件。是否开源、采用何种许可证，由仓库所有者决定。

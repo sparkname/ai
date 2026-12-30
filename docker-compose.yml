@@ -6,6 +6,8 @@ services:
     build:
       context: ./ai-interview-frontend
       dockerfile: Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
     container_name: ai-interview-frontend
     ports:
       - "80:8080"
@@ -26,6 +28,8 @@ services:
     build:
       context: ./ai-interview-backend
       dockerfile: Dockerfile
+      args:
+        MAVEN_MIRROR_URL: ${MAVEN_MIRROR_URL:-}
     container_name: ai-interview-backend
     environment:
       SPRING_PROFILES_ACTIVE: prod
@@ -53,7 +57,7 @@ services:
       - interview-network
     restart: unless-stopped
     healthcheck:
-      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:8080/actuator/health"]
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:8080/actuator/health/liveness"]
       interval: 30s
       timeout: 10s
       retries: 5
@@ -63,6 +67,8 @@ services:
     build:
       context: ./ai-interview-python
       dockerfile: Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     container_name: ai-interview-python
     environment:
       SILICONFLOW_API_KEY: ${SILICONFLOW_API_KEY}

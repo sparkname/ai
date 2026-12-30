@@ -42,11 +42,10 @@ class TestHealthCheck:
         assert response.status_code == 200
 
     def test_health_check_returns_status(self):
-        """健康检查应返回状态字段"""
+        """存活检查不依赖外部模型接口"""
         response = client.get("/health")
         data = response.json()
-        assert "status" in data
-        assert data["status"] in ["healthy", "degraded", "unhealthy"]
+        assert data["status"] == "alive"
 
     def test_health_check_returns_timestamp(self):
         """健康检查应返回时间戳"""
@@ -54,11 +53,17 @@ class TestHealthCheck:
         data = response.json()
         assert "timestamp" in data
 
-    def test_health_check_returns_services(self):
-        """健康检查应返回服务状态"""
-        response = client.get("/health")
-        data = response.json()
-        assert "services" in data
+    def test_liveness_matches_health(self):
+        """容器探活接口与 /health 一致"""
+        response = client.get("/health/live")
+        assert response.status_code == 200
+        assert response.json()["status"] == "alive"
+
+    def test_readiness_reports_missing_config(self, monkeypatch):
+        """缺少必要配置时就绪检查失败"""
+        monkeypatch.setattr("main.settings.siliconflow_api_key", "")
+        response = client.get("/health/ready")
+        assert response.status_code == 503
 
 
 class TestTTSEndpoint:

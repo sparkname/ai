@@ -3,10 +3,13 @@
 
 FROM node:22-alpine AS builder
 
+# 国内构建可传入镜像，例如 https://registry.npmmirror.com
+ARG NPM_REGISTRY=https://registry.npmjs.org
+
 WORKDIR /app
 
 COPY package*.json ./
-RUN npm ci
+RUN npm ci --registry="$NPM_REGISTRY"
 
 COPY . .
 RUN npm run build

@@ -1,4 +1,6 @@
 # Phase 5: 集成测试与修复 - 完成报告
+
+> 这是早期集成测试记录，部分结论已经过时。当前部署和验收请以 [docs/deploy.md](deploy.md) 和最新代码为准。
 ## Integration Testing and Fixing - Completion Report
 
 **测试日期 (Test Date)**: 2026-01-27  

@@ -170,7 +170,7 @@ onMounted(() => {
       <div v-else-if="evaluation" class="evaluation-content">
         <!-- 头部 -->
         <header class="eval-header">
-          <h2>📊 面试评估报告</h2>
+          <h2>面试评估报告</h2>
           <button @click="onClose" class="close-btn">✕</button>
         </header>
 

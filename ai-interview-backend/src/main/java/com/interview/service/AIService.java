@@ -87,11 +87,11 @@ public class AIService {
     public boolean healthCheck() {
         try {
             Map<String, Object> response = webClient.get()
-                    .uri("/health")
+                    .uri("/health/live")
                     .retrieve()
                     .bodyToMono(Map.class)
                     .block();
-            return response != null && "healthy".equals(response.get("status"));
+            return response != null && "alive".equals(response.get("status"));
         } catch (Exception e) {
             log.warn("Python 服务健康检查失败: {}", e.getMessage());
             return false;
